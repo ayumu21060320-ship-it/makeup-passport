@@ -20,7 +20,7 @@ namespace Makeup
             row.selectButton = bg;
             Destroy(bg.transform.Find("Label").gameObject); // 行のボタン自体の文字は使わない
             var le = bg.gameObject.AddComponent<LayoutElement>();
-            le.preferredHeight = 44;
+            le.preferredHeight = 34;
 
             row.visibilityButton = UIFactory.CreateButton("Visibility", bg.transform, "表示", 16);
             UIFactory.Place((RectTransform)row.visibilityButton.transform, new Vector2(0, 0), new Vector2(0, 1), new Vector2(4, 4), new Vector2(64, -4));
@@ -33,7 +33,7 @@ namespace Makeup
             UIFactory.Stretch(row.thumbnail.rectTransform);
             row.thumbnail.raycastTarget = false;
 
-            row.nameLabel = UIFactory.CreateText("Name", bg.transform, "", 18, TextAnchor.MiddleLeft);
+            row.nameLabel = UIFactory.CreateText("Name", bg.transform, "", 17, TextAnchor.MiddleLeft);
             UIFactory.Place(row.nameLabel.rectTransform, Vector2.zero, Vector2.one, new Vector2(116, 0), new Vector2(-6, 0));
             return row;
         }

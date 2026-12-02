@@ -1,0 +1,46 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Makeup
+{
+    /// <summary>化粧品の色1つ（色番）</summary>
+    public class Shade
+    {
+        public readonly string name;   // 例：「オークル20」
+        public readonly Color color;
+
+        public Shade(string name, Color color)
+        {
+            this.name = name;
+            this.color = new Color(color.r, color.g, color.b, 1f);
+        }
+    }
+
+    /// <summary>
+    /// 化粧品1つ（ファンデーション・口紅など）。
+    /// 決まった色（色番）と、塗り方の最初の設定（太さ・ぼかし・濃さ）を持つ。
+    /// 化粧品ごとに専用のレイヤーがあり、一覧の順番がそのまま塗る順番（下から上）になる。
+    /// </summary>
+    public class Cosmetic
+    {
+        public readonly string name;        // 一覧に出す名前
+        public readonly List<Shade> shades = new List<Shade>();
+        public readonly float radius;       // 最初の太さ（テクスチャのピクセル）
+        public readonly float hardness;     // 最初の硬さ（0〜1）
+        public readonly float flow;         // 最初の濃さ（0〜1）
+
+        public Cosmetic(string name, float radius, float hardness, float flow)
+        {
+            this.name = name;
+            this.radius = radius;
+            this.hardness = hardness;
+            this.flow = flow;
+        }
+
+        public Cosmetic Add(string shadeName, float r, float g, float b)
+        {
+            shades.Add(new Shade(shadeName, new Color(r, g, b)));
+            return this;
+        }
+    }
+}

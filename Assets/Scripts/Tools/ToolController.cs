@@ -17,6 +17,12 @@ namespace Makeup
         ToolType lastPaintTool = ToolType.Brush; // スポイトの前に使っていた道具
         IPaintTool strokeTool;                   // 押している間の道具（途中で切り替わっても混ざらないように）
 
+        /// <summary>
+        /// スポイトで拾った色の渡し先。最初はブラシの色をそのまま変える。
+        /// 化粧品を使うときは MakeupKit.PickNearest（一番近い色番を選ぶ）に差し替える。
+        /// </summary>
+        public Action<Color> ColorPickHandler;
+
         /// <summary>スポイトで色を拾ったら、前の道具（ブラシ等）に自動で戻すか</summary>
         public bool ReturnAfterEyedropper = true;
 
@@ -26,6 +32,7 @@ namespace Makeup
         public ToolController(MakeupDocument document, BrushSettings brush, ISurfaceMapper mapper)
         {
             this.brush = brush;
+            ColorPickHandler = c => brush.Color = c;
             Register(ToolType.Brush, new BrushTool(document, brush, mapper));
             Register(ToolType.Eraser, new EraserTool(document, brush, mapper));
             Register(ToolType.Eyedropper, new EyedropperTool(document, mapper, SetColor, OnEyedropperFinished));
@@ -80,7 +87,7 @@ namespace Makeup
             if (current == ToolType.Eyedropper) OnEyedropperFinished();
         }
 
-        void SetColor(Color c) => brush.Color = c;
+        void SetColor(Color c) => ColorPickHandler?.Invoke(c);
 
         void OnEyedropperFinished()
         {
