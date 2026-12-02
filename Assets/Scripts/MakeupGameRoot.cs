@@ -25,8 +25,7 @@ namespace Makeup
         public ModelPaintView paintView;
         public ToolbarUI toolbar;
         public BrushSettingsUI brushSettingsUI;
-        public ColorPaletteUI palette;
-        public ColorPickerUI colorPicker;
+        public ShadePaletteUI shadePalette;
         public LayerPanelUI layerPanel;
         public TopBarUI topBar;
         public PassportView passportView;
@@ -38,6 +37,7 @@ namespace Makeup
         public BrushSettings Brush { get; private set; }
         public ToolController Tools { get; private set; }
         public MatchJudge Judge { get; private set; }
+        public MakeupKit Kit { get; private set; }
 
         Color[] passportPhoto; // お手本の写真（photoSize x photoSize）
 
@@ -46,19 +46,22 @@ namespace Makeup
             faceModel.Setup();
             int size = faceModel.textureSize;
 
-            // データを作る（塗る画像は顔のテクスチャ）
-            Document = new MakeupDocument(size, size, faceModel.GetBasePixels(), undoCount);
+            // データを作る（塗る画像は顔のテクスチャ。レイヤーは化粧品ごとに、塗る順番で並べる）
+            var cosmetics = CosmeticCatalog.CreateDefault();
+            var layerNames = cosmetics.ConvertAll(c => c.name).ToArray();
+            Document = new MakeupDocument(size, size, faceModel.GetBasePixels(), undoCount, layerNames);
             Document.NoPaintMask = faceModel.GetNoPaintMask(); // 目の上などには化粧が乗らない
             Brush = new BrushSettings();
             Tools = new ToolController(Document, Brush, paintView);
             Judge = new MatchJudge(judgeSettings);
+            Kit = new MakeupKit(cosmetics, Document, Brush, Tools);
+            Tools.ColorPickHandler = Kit.PickNearest; // スポイトは、今の化粧品の中で一番近い色番を選ぶ
 
             // 画面部品に渡す
             paintView.Bind(Document, Tools, Brush, faceModel);
-            toolbar.Bind(Tools);
+            toolbar.Bind(Tools, Kit);
             brushSettingsUI.Bind(Brush);
-            palette.Bind(Brush);
-            colorPicker.Bind(Brush);
+            shadePalette.Bind(Kit);
             layerPanel.Bind(Document);
             topBar.Bind(Document);
 

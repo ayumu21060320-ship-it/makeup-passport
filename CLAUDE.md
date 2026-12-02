@@ -22,7 +22,8 @@ Unity 6000.4.0f1。決めた後は**版を上げない**（上げるときは本
 - `Core/` … 絵のデータ。`PaintLayer`（レイヤー1枚）、`LayerStack`（重なりと合成）、`BlendMath`（重ね方の式。画面では「通常」だけ使う）、
   `MakeupDocument`（取り消せる操作の入口）、`History/`（元に戻す・やり直し）
 - `Tools/` … 道具。`IPaintTool` の形で作り、`ToolController` に登録する。`BrushStamper` が円形ブラシと線の補間。
-  `ISurfaceMapper` が「画面の位置 → テクスチャの位置」の変換
+  `ISurfaceMapper` が「画面の位置 → テクスチャの位置」の変換。
+  `Cosmetics/` に化粧品（`CosmeticCatalog` が化粧品と色番の一覧、`MakeupKit` が今の化粧品・色・混ぜ具合）
 - `Face3D/` … 3D の顔。`FaceModel`（塗る顔のモデルと素顔・お手本のテクスチャ）、`PlaceholderHead`（モデルが無いときの仮の頭）、
   `PhotoBooth`（審査の写真を撮る）
 - `Judge/` … 一致度判定。`MatchJudge`（64x64 に縮小し Lab 色空間で部位ごとに比べる）、`RegionMaskSet`（部位マスク）

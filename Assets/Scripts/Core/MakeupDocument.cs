@@ -9,7 +9,7 @@ namespace Makeup
     /// </summary>
     public class MakeupDocument
     {
-        public const int MaxLayers = 6;
+        public const int MaxLayers = 12;
 
         public readonly LayerStack Stack;
         public readonly UndoHistory History;
@@ -21,14 +21,20 @@ namespace Makeup
         Color[] strokeBefore;       // 塗り始める前のレイヤー全体のコピー（使い回す）
         PixelRect strokeRect;       // このストロークで書き換わった範囲
 
-        public MakeupDocument(int width, int height, Color[] basePixels, int undoCapacity = 20)
+        /// <param name="layerNames">最初に作るレイヤーの名前（下から順）。null なら「レイヤー 1」を1枚</param>
+        public MakeupDocument(int width, int height, Color[] basePixels, int undoCapacity = 20, string[] layerNames = null)
         {
             Stack = new LayerStack(width, height, basePixels);
             History = new UndoHistory(undoCapacity);
             strokeBefore = new Color[width * height];
 
-            // 最初から塗れるレイヤーを1枚用意しておく（取り消しには記録しない）
-            Stack.Insert(0, new PaintLayer(NextLayerName(), width, height));
+            // 最初から塗れるレイヤーを用意しておく（取り消しには記録しない）
+            if (layerNames == null || layerNames.Length == 0)
+                Stack.Insert(0, new PaintLayer(NextLayerName(), width, height));
+            else
+                for (int i = 0; i < layerNames.Length; i++)
+                    Stack.Insert(i, new PaintLayer(layerNames[i], width, height));
+            Stack.ActiveIndex = 0;
         }
 
         /// <summary>

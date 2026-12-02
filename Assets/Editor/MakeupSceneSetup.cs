@@ -56,7 +56,7 @@ namespace Makeup.EditorTools
             root.topBar = BuildTopBar(canvas);
             root.toolbar = BuildToolbar(canvas);
             BuildRightPanel(canvas, out root.passportView, out root.layerPanel);
-            BuildBottomBar(canvas, out root.palette, out root.colorPicker, out root.brushSettingsUI, out root.submitButton);
+            BuildBottomBar(canvas, out root.shadePalette, out root.brushSettingsUI, out root.submitButton);
             root.judgeResult = BuildJudgeResult(canvas);
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
@@ -235,7 +235,7 @@ namespace Makeup.EditorTools
 
             ui.undoButton = TopButton(bar.transform, "元に戻す", 20);
             ui.redoButton = TopButton(bar.transform, "やり直し", 180);
-            ui.clearButton = TopButton(bar.transform, "全消去", 340);
+            ui.clearButton = TopButton(bar.transform, "この化粧を落とす", 340, 200);
 
             var title = UIFactory.CreateText("Title", bar.transform, "メイク編集", 26);
             UIFactory.Place(title.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 1), new Vector2(-200, 0), new Vector2(200, 0));
@@ -245,10 +245,10 @@ namespace Makeup.EditorTools
             return ui;
         }
 
-        static Button TopButton(Transform parent, string label, float x)
+        static Button TopButton(Transform parent, string label, float x, float width = 150)
         {
             var b = UIFactory.CreateButton(label, parent, label);
-            UIFactory.Place((RectTransform)b.transform, new Vector2(0, 0), new Vector2(0, 1), new Vector2(x, 10), new Vector2(x + 150, -10));
+            UIFactory.Place((RectTransform)b.transform, new Vector2(0, 0), new Vector2(0, 1), new Vector2(x, 10), new Vector2(x + width, -10));
             return b;
         }
 
@@ -260,17 +260,39 @@ namespace Makeup.EditorTools
             UIFactory.Place(bar.rectTransform, Vector2.zero, new Vector2(0, 1), new Vector2(0, BottomBarH), new Vector2(ToolbarW, -TopBarH));
             var ui = bar.gameObject.AddComponent<ToolbarUI>();
 
+            const float step = 60f, height = 52f;
+            float y = 8f;
+
+            // 上：化粧品（塗る順番どおり）
+            var cosmetics = CosmeticCatalog.CreateDefault();
+            ui.cosmeticButtons = new Button[cosmetics.Count];
+            for (int i = 0; i < cosmetics.Count; i++)
+            {
+                string label = CosmeticCatalog.ShortName(cosmetics[i].name);
+                var b = UIFactory.CreateButton(label, bar.transform, label, 17);
+                UIFactory.PlaceTopLeft((RectTransform)b.transform, 8, y, ToolbarW - 16, height);
+                ui.cosmeticButtons[i] = b;
+                y += step;
+            }
+
+            // 区切り
+            var line = UIFactory.CreatePanel("Separator", bar.transform, new Color(1, 1, 1, 0.2f));
+            UIFactory.PlaceTopLeft(line.rectTransform, 12, y - 3, ToolbarW - 24, 2);
+            y += 4f;
+
+            // 下：道具（ぼかし・ゆがみ・付けるはフェーズ2なので押せない）
             var tools = new (ToolType type, string label)[]
             {
-                (ToolType.Brush, "ブラシ"), (ToolType.Eraser, "消しゴム"), (ToolType.Eyedropper, "スポイト"),
-                (ToolType.Blur, "ぼかし"), (ToolType.Liquify, "ゆがみ"), (ToolType.Stamp, "スタンプ"),
+                (ToolType.Eraser, "メイク落とし"), (ToolType.Eyedropper, "スポイト"),
+                (ToolType.Blur, "ぼかし"), (ToolType.Liquify, "ゆがみ"), (ToolType.Stamp, "付ける"),
             };
             var list = new List<ToolbarUI.ToolButton>();
-            for (int i = 0; i < tools.Length; i++)
+            foreach (var t in tools)
             {
-                var b = UIFactory.CreateButton(tools[i].label, bar.transform, tools[i].label, 20);
-                UIFactory.PlaceTopLeft((RectTransform)b.transform, 10, 12 + i * 78, ToolbarW - 20, 66);
-                list.Add(new ToolbarUI.ToolButton { tool = tools[i].type, button = b });
+                var b = UIFactory.CreateButton(t.label, bar.transform, t.label, 17);
+                UIFactory.PlaceTopLeft((RectTransform)b.transform, 8, y, ToolbarW - 16, height);
+                list.Add(new ToolbarUI.ToolButton { tool = t.type, button = b });
+                y += step;
             }
             ui.buttons = list.ToArray();
             return ui;
@@ -295,26 +317,23 @@ namespace Makeup.EditorTools
             photo.color = new Color(0.3f, 0.3f, 0.3f, 1f);
             passport = photo.gameObject.AddComponent<PassportView>();
 
-            // 下半分：レイヤーパネル
+            // 下半分：化粧ごとの表示（レイヤーは化粧品ごとに自動で分かれる）
             var bottom = UIFactory.CreatePanel("LayerPanel", panel.transform, new Color(0.13f, 0.14f, 0.16f, 1f));
             UIFactory.Place(bottom.rectTransform, Vector2.zero, new Vector2(1, 0.5f), new Vector2(6, 6), new Vector2(-6, -4));
             layers = bottom.gameObject.AddComponent<LayerPanelUI>();
 
-            float w = (RightPanelW - 12 - 10) / 4f;
-            layers.addButton = SmallButton(bottom.transform, "追加", 5 + 0 * w, 6, w - 4, 38);
-            layers.deleteButton = SmallButton(bottom.transform, "削除", 5 + 1 * w, 6, w - 4, 38);
-            layers.upButton = SmallButton(bottom.transform, "上へ", 5 + 2 * w, 6, w - 4, 38);
-            layers.downButton = SmallButton(bottom.transform, "下へ", 5 + 3 * w, 6, w - 4, 38);
+            var header = UIFactory.CreateText("Header", bottom.transform, "化粧ごとの表示", 20, TextAnchor.MiddleLeft);
+            UIFactory.PlaceTopLeft(header.rectTransform, 10, 4, 300, 30);
 
-            var opLabel = UIFactory.CreateText("OpacityLabel", bottom.transform, "不透明度", 18, TextAnchor.MiddleLeft);
-            UIFactory.PlaceTopLeft(opLabel.rectTransform, 10, 50, 90, 34);
+            var opLabel = UIFactory.CreateText("OpacityLabel", bottom.transform, "濃さ", 18, TextAnchor.MiddleLeft);
+            UIFactory.PlaceTopLeft(opLabel.rectTransform, 10, 38, 90, 30);
             layers.opacitySlider = UIFactory.CreateSlider("OpacitySlider", bottom.transform, 0, 100, 100);
-            UIFactory.PlaceTopLeft((RectTransform)layers.opacitySlider.transform, 100, 50, 250, 34);
+            UIFactory.PlaceTopLeft((RectTransform)layers.opacitySlider.transform, 100, 38, 250, 30);
             layers.opacityValue = UIFactory.CreateText("OpacityValue", bottom.transform, "100 %", 18, TextAnchor.MiddleRight);
-            UIFactory.PlaceTopLeft(layers.opacityValue.rectTransform, 350, 50, 85, 34);
+            UIFactory.PlaceTopLeft(layers.opacityValue.rectTransform, 350, 38, 85, 30);
 
             var list = UIFactory.CreateRect("Rows", bottom.transform);
-            UIFactory.Place(list, Vector2.zero, Vector2.one, new Vector2(6, 6), new Vector2(-6, -92));
+            UIFactory.Place(list, Vector2.zero, Vector2.one, new Vector2(6, 4), new Vector2(-6, -74));
             var layout = list.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 3;
             layout.childControlWidth = true;
@@ -324,77 +343,57 @@ namespace Makeup.EditorTools
             layers.rowContainer = list;
         }
 
-        static Button SmallButton(Transform parent, string label, float x, float y, float w, float h, int fontSize = 18)
-        {
-            var b = UIFactory.CreateButton(label, parent, label, fontSize);
-            UIFactory.PlaceTopLeft((RectTransform)b.transform, x, y, w, h);
-            return b;
-        }
-
         // ---------------- 下：色パレット・スライダー・審査へ送る ----------------
 
-        static void BuildBottomBar(RectTransform canvas, out ColorPaletteUI palette, out ColorPickerUI picker, out BrushSettingsUI sliders, out Button submit)
+        static void BuildBottomBar(RectTransform canvas, out ShadePaletteUI palette, out BrushSettingsUI sliders, out Button submit)
         {
             var bar = UIFactory.CreatePanel("BottomBar", canvas, UIFactory.PanelColor);
             UIFactory.Place(bar.rectTransform, Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, BottomBarH));
 
-            var colorLabel = UIFactory.CreateText("ColorLabel", bar.transform, "色", 18, TextAnchor.MiddleLeft);
-            UIFactory.PlaceTopLeft(colorLabel.rectTransform, 24, 2, 100, 26);
+            // 今の化粧品の色番（実行中に化粧品に合わせてボタンが作られる）
+            palette = bar.gameObject.AddComponent<ShadePaletteUI>();
+            palette.titleText = UIFactory.CreateText("Title", bar.transform, "ファンデーションの色", 18, TextAnchor.MiddleLeft);
+            UIFactory.PlaceTopLeft(palette.titleText.rectTransform, 24, 2, 400, 26);
+            palette.swatchContainer = UIFactory.CreateRect("Shades", bar.transform);
+            UIFactory.PlaceTopLeft(palette.swatchContainer, 24, 30, 400, 140);
+            var grid = palette.swatchContainer.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(44, 64);
+            grid.spacing = new Vector2(6, 8);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 8;
 
-            // カラーピッカー（四角＝鮮やかさ×明るさ、縦の帯＝色合い）
-            picker = bar.gameObject.AddComponent<ColorPickerUI>();
-            picker.svSquare = UIFactory.CreateRawImage("ColorSquare", bar.transform);
-            UIFactory.PlaceTopLeft(picker.svSquare.rectTransform, 24, 30, 140, 140);
-            picker.svMarker = CreateMarker("ColorSquareMarker", picker.svSquare.transform, new Vector2(14, 14));
-            picker.hueBar = UIFactory.CreateRawImage("HueBar", bar.transform);
-            UIFactory.PlaceTopLeft(picker.hueBar.rectTransform, 172, 30, 28, 140);
-            picker.hueMarker = CreateMarker("HueBarMarker", picker.hueBar.transform, new Vector2(0, 6));
+            // 2色を混ぜる：1色目・2色目の枠と、割合のスライダー
+            var mixLabel = UIFactory.CreateText("MixLabel", bar.transform, "混ぜる", 18, TextAnchor.MiddleLeft);
+            UIFactory.PlaceTopLeft(mixLabel.rectTransform, 440, 2, 100, 26);
+            palette.firstSlot = UIFactory.CreateButton("FirstSlot", bar.transform, "", 14);
+            UIFactory.PlaceTopLeft((RectTransform)palette.firstSlot.transform, 440, 30, 56, 44);
+            palette.secondSlot = UIFactory.CreateButton("SecondSlot", bar.transform, "2色目", 14);
+            UIFactory.PlaceTopLeft((RectTransform)palette.secondSlot.transform, 504, 30, 56, 44);
+            palette.clearMixButton = UIFactory.CreateButton("ClearMix", bar.transform, "混ぜない", 14);
+            UIFactory.PlaceTopLeft((RectTransform)palette.clearMixButton.transform, 568, 30, 80, 44);
+            palette.mixSlider = UIFactory.CreateSlider("MixSlider", bar.transform, 0, 100, 50);
+            UIFactory.PlaceTopLeft((RectTransform)palette.mixSlider.transform, 440, 80, 140, 28);
+            palette.mixValue = UIFactory.CreateText("MixValue", bar.transform, "", 14, TextAnchor.MiddleLeft);
+            UIFactory.PlaceTopLeft(palette.mixValue.rectTransform, 584, 80, 70, 28);
 
-            // よく使う色（2段 × 10色）
-            palette = bar.gameObject.AddComponent<ColorPaletteUI>();
-            var colors = ColorPaletteUI.DefaultColors;
-            var swatches = new Button[colors.Length];
-            for (int i = 0; i < colors.Length; i++)
-            {
-                var b = UIFactory.CreateButton("Swatch" + i, bar.transform, "");
-                ((Image)b.targetGraphic).color = colors[i];
-                var cb = b.colors; cb.highlightedColor = Color.white; cb.normalColor = Color.white; b.colors = cb;
-                UIFactory.PlaceTopLeft((RectTransform)b.transform, 214 + (i % 10) * 29, 30 + (i / 10) * 72, 26, 68);
-                swatches[i] = b;
-            }
-            palette.swatches = swatches;
-
-            var prevLabel = UIFactory.CreateText("CurrentLabel", bar.transform, "今の色", 18);
-            UIFactory.PlaceTopLeft(prevLabel.rectTransform, 520, 2, 100, 26);
+            // 今の色と、その名前
             palette.currentColor = UIFactory.CreatePanel("CurrentColor", bar.transform, Color.white);
-            UIFactory.PlaceTopLeft(palette.currentColor.rectTransform, 520, 30, 100, 140);
+            UIFactory.PlaceTopLeft(palette.currentColor.rectTransform, 440, 114, 40, 56);
             palette.currentColor.raycastTarget = false;
+            palette.colorName = UIFactory.CreateText("ColorName", bar.transform, "", 14, TextAnchor.MiddleLeft);
+            UIFactory.PlaceTopLeft(palette.colorName.rectTransform, 486, 114, 170, 56);
+            palette.colorName.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             // スライダー
             sliders = bar.gameObject.AddComponent<BrushSettingsUI>();
             sliders.sizeSlider = SliderRow(bar.transform, "ブラシサイズ", 0, out sliders.sizeValue);
-            sliders.flowSlider = SliderRow(bar.transform, "不透明度（フロー）", 1, out sliders.flowValue);
+            sliders.flowSlider = SliderRow(bar.transform, "濃さ（フロー）", 1, out sliders.flowValue);
             sliders.hardnessSlider = SliderRow(bar.transform, "硬さ", 2, out sliders.hardnessValue);
 
             // 審査へ送る
             submit = UIFactory.CreateButton("SubmitButton", bar.transform, "審査へ送る", 32);
             ((Image)submit.targetGraphic).color = new Color(0.25f, 0.55f, 0.35f, 1f);
             UIFactory.Place((RectTransform)submit.transform, new Vector2(1, 0), new Vector2(1, 1), new Vector2(-330, 30), new Vector2(-30, -30));
-        }
-
-        /// <summary>カラーピッカーの今の位置を示す印（白い枠の四角）。size の 0 は親いっぱい</summary>
-        static RectTransform CreateMarker(string name, Transform parent, Vector2 size)
-        {
-            var outer = UIFactory.CreatePanel(name, parent, Color.white);
-            outer.raycastTarget = false;
-            var rt = outer.rectTransform;
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = size;
-            var inner = UIFactory.CreatePanel("Inner", rt, Color.black);
-            inner.raycastTarget = false;
-            UIFactory.Place(inner.rectTransform, Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
-            inner.color = new Color(0, 0, 0, 0.6f);
-            return rt;
         }
 
         static Slider SliderRow(Transform parent, string label, int row, out Text value)
