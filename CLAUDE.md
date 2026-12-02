@@ -1,6 +1,7 @@
 # メイクで入国審査ゲーム — このリポジトリで作業する Claude へ（毎回最初に読む）
 
-偽造パスポートの顔写真に似せるように、客にメイク・特殊メイクをして入国審査を突破させる 2D ゲーム。
+偽造パスポートの顔写真に似せるように、客にメイク・特殊メイクをして入国審査を突破させるゲーム。
+**お絵かきではなく化粧**：最初から顔（目・眉・鼻・口・肌）が描いてある 3D の顔に、上から化粧を重ねる。
 Unity（C#）で**1人で制作している**。ゲームの核は「とにかく頑張って似せる」こと。メイク画面は Photoshop のような自由な編集操作にする。
 
 ## エンジン
@@ -9,18 +10,23 @@ Unity 6000.4.0f1。決めた後は**版を上げない**（上げるときは本
 （`Library/` `Temp/` `Logs/` `UserSettings/` などは Unity が自動で作るので `.gitignore` で除外）。
 
 ## 技術の決まり
-- 2D、UI は uGUI（Canvas + RawImage）。**シェーダーは使わない**（重くなったら本人に聞いてから検討）
-- 顔キャンバスは 512x512。塗りは `Color[]` を直接書き換え、`LateUpdate` でまとめて `Texture2D` に反映
-- 画面の顔は、素顔と全レイヤーを C# で合成した1枚を表示する（レイヤーごとの RawImage を重ねない）
+- 顔は 3D、UI は uGUI（Canvas + RawImage）。**自作のシェーダーは使わない**（Unity に最初から入っている Standard を使う）
+- 塗る先は顔のテクスチャ（今は 1024x1024）。塗りは `Color[]` を直接書き換え、`LateUpdate` でまとめて `Texture2D` に反映
+- 顔のテクスチャは、素顔と全レイヤーを C# で合成した1枚（レイヤーごとに材質を重ねない）
+- マウスの位置から顔に線を飛ばし（MeshCollider）、当たった所の UV に塗る。線の補間は画面の上で行う
+- 審査は、正面の PhotoCamera で顔を撮った写真どうしで比べる。お手本も同じ顔にお手本のテクスチャを貼って撮る
 - コードのコメントは日本語。本人は C# は書けるがグラフィックスの知識は浅いので、分かりやすい構成を優先
 - 1つのクラスに機能を詰め込まず、役割ごとに分ける
 
 ## コードの場所（`Assets/Scripts/`）
 - `Core/` … 絵のデータ。`PaintLayer`（レイヤー1枚）、`LayerStack`（重なりと合成）、`BlendMath`（重ね方の式。画面では「通常」だけ使う）、
   `MakeupDocument`（取り消せる操作の入口）、`History/`（元に戻す・やり直し）
-- `Tools/` … 道具。`IPaintTool` の形で作り、`ToolController` に登録する。`BrushStamper` が円形ブラシと線の補間
+- `Tools/` … 道具。`IPaintTool` の形で作り、`ToolController` に登録する。`BrushStamper` が円形ブラシと線の補間。
+  `ISurfaceMapper` が「画面の位置 → テクスチャの位置」の変換
+- `Face3D/` … 3D の顔。`FaceModel`（塗る顔のモデルと素顔・お手本のテクスチャ）、`PlaceholderHead`（モデルが無いときの仮の頭）、
+  `PhotoBooth`（審査の写真を撮る）
 - `Judge/` … 一致度判定。`MatchJudge`（64x64 に縮小し Lab 色空間で部位ごとに比べる）、`RegionMaskSet`（部位マスク）
-- `UI/` … uGUI の画面部品。処理は持たず、Core / Tools を呼ぶだけ
+- `UI/` … uGUI の画面部品。処理は持たず、Core / Tools を呼ぶだけ。`ModelPaintView` が中央の顔の表示と操作
 - `MakeupGameRoot.cs` … 全部をつなぐ親。`PlaceholderImages.cs` … 画像が無いときの仮の顔
 - `Assets/Editor/MakeupSceneSetup.cs` … メニュー「Tools/Setup Makeup Scene」でシーンを自動で組み立てる。
   画面の配置を変えるときはこのファイルを直す

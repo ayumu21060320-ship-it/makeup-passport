@@ -1,0 +1,249 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace Makeup
+{
+    /// <summary>
+    /// 中央の顔の表示と操作（3D）。
+    /// - 顔を映すカメラの絵を RawImage に出す
+    /// - 左ボタン（指）で塗る：押した所から顔に向けて線を飛ばし、当たった所のテクスチャに塗る（ISurfaceMapper）
+    /// - 右ボタンのドラッグ、または「左へ」「正面」「右へ」のボタンで顔を左右に回す
+    /// - LateUpdate で、変わった範囲だけ合成し直して顔のテクスチャに反映する
+    ///
+    /// 道具に渡す座標（viewPos）は、顔を映している画像（viewTexture）のピクセル座標。
+    /// この部品は、顔を表示する RawImage と同じ GameObject に付ける。
+    /// </summary>
+    [RequireComponent(typeof(RawImage))]
+    public class ModelPaintView : MonoBehaviour, ISurfaceMapper,
+        IPointerDownHandler, IDragHandler, IPointerUpHandler, IPointerMoveHandler, IPointerExitHandler
+    {
+        [Tooltip("顔を映すカメラ")]
+        public Camera viewCamera;
+
+        [Tooltip("ブラシの大きさを示す輪（無くても動く）")]
+        public RawImage brushCursor;
+
+        [Tooltip("顔を回すボタン（無くても動く）")]
+        public Button turnLeftButton, frontButton, turnRightButton;
+
+        [Tooltip("右ドラッグ 1 ピクセルで回る角度")]
+        public float rotateSpeed = 0.4f;
+        [Tooltip("左右に回せる最大の角度")]
+        public float maxYaw = 80f;
+        [Tooltip("顔を映す画像の解像度")]
+        public int viewResolution = 1024;
+
+        RawImage image;
+        RenderTexture viewTexture;
+        MakeupDocument document;
+        ToolController tools;
+        BrushSettings brush;
+        FaceModel model;
+
+        Texture2D compositeTexture; // 顔に貼る、素顔＋化粧を合成したテクスチャ
+        Color[] compositeBuffer;
+
+        int paintPointer = int.MinValue; // 塗っている指（2本目の指は無視する）
+        bool rotating;
+        float yaw;                       // 今の左右の向き（度）
+        bool needPhysicsSync = true;     // 顔を回したあと、当たり判定の位置を合わせ直す
+
+        /// <summary>今の顔のテクスチャ（審査の写真を撮るときに使う）</summary>
+        public Texture2D CompositeTexture => compositeTexture;
+
+        public void Bind(MakeupDocument document, ToolController tools, BrushSettings brush, FaceModel model)
+        {
+            this.document = document;
+            this.tools = tools;
+            this.brush = brush;
+            this.model = model;
+
+            image = GetComponent<RawImage>();
+            viewTexture = new RenderTexture(viewResolution, viewResolution, 24) { name = "FaceView" };
+            viewCamera.targetTexture = viewTexture;
+            image.texture = viewTexture;
+            image.color = Color.white;
+
+            compositeBuffer = new Color[document.Width * document.Height];
+            compositeTexture = TextureUtil.CreateTexture(document.Width, document.Height, "FaceComposite");
+            model.PaintMaterial.mainTexture = compositeTexture;
+            document.Stack.MarkAllDirty();
+            FlushComposite();
+
+            if (brushCursor != null)
+            {
+                brushCursor.texture = CreateRingTexture(128);
+                brushCursor.raycastTarget = false;
+                var rt = brushCursor.rectTransform;
+                rt.SetParent(image.rectTransform, false);
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                brushCursor.gameObject.SetActive(false);
+            }
+
+            if (turnLeftButton != null) turnLeftButton.onClick.AddListener(() => SetYaw(yaw + 30f));
+            if (frontButton != null) frontButton.onClick.AddListener(() => SetYaw(0f));
+            if (turnRightButton != null) turnRightButton.onClick.AddListener(() => SetYaw(yaw - 30f));
+        }
+
+        void OnDestroy()
+        {
+            if (viewTexture != null) viewTexture.Release();
+        }
+
+        // ---------------- 入力 ----------------
+
+        public void OnPointerDown(PointerEventData e)
+        {
+            if (document == null) return;
+            if (e.button == PointerEventData.InputButton.Right) { rotating = true; return; }
+            if (e.button != PointerEventData.InputButton.Left || paintPointer != int.MinValue) return;
+            paintPointer = e.pointerId;
+            tools.PointerDown(ToView(e));
+        }
+
+        public void OnDrag(PointerEventData e)
+        {
+            if (e.button == PointerEventData.InputButton.Right && rotating)
+            {
+                SetYaw(yaw - e.delta.x * rotateSpeed);
+                return;
+            }
+            if (e.pointerId != paintPointer) return;
+            Vector2 v = ToView(e);
+            tools.PointerDrag(v);
+            MoveCursor(e, v);
+        }
+
+        public void OnPointerUp(PointerEventData e)
+        {
+            if (e.button == PointerEventData.InputButton.Right) { rotating = false; return; }
+            if (e.pointerId != paintPointer) return;
+            paintPointer = int.MinValue;
+            tools.PointerUp(ToView(e));
+        }
+
+        public void OnPointerMove(PointerEventData e) => MoveCursor(e, ToView(e));
+
+        public void OnPointerExit(PointerEventData e)
+        {
+            if (paintPointer == int.MinValue && brushCursor != null) brushCursor.gameObject.SetActive(false);
+        }
+
+        void SetYaw(float value)
+        {
+            yaw = Mathf.Clamp(value, -maxYaw, maxYaw);
+            model.transform.localRotation = Quaternion.AngleAxis(yaw, Vector3.up) * model.FrontRotation;
+            needPhysicsSync = true;
+        }
+
+        /// <summary>画面上の位置 → 顔を映した画像（viewTexture）のピクセル座標</summary>
+        Vector2 ToView(PointerEventData e)
+        {
+            var rt = image.rectTransform;
+            var cam = e.pressEventCamera != null ? e.pressEventCamera : e.enterEventCamera;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, e.position, cam, out Vector2 local);
+            Rect r = rt.rect;
+            return new Vector2((local.x - r.xMin) / r.width * viewTexture.width,
+                               (local.y - r.yMin) / r.height * viewTexture.height);
+        }
+
+        // ---------------- 画面の位置 → テクスチャの位置 ----------------
+
+        public bool TryMap(Vector2 viewPos, out SurfaceHit hit)
+        {
+            hit = default;
+            if (needPhysicsSync)
+            {
+                Physics.SyncTransforms();
+                needPhysicsSync = false;
+            }
+
+            Ray ray = viewCamera.ViewportPointToRay(new Vector3(viewPos.x / viewTexture.width, viewPos.y / viewTexture.height, 0f));
+            if (!model.Collider.Raycast(ray, out RaycastHit rh, 100f)) return false;
+
+            Vector2 uv = rh.textureCoord;
+            hit.texel = new Vector2(uv.x * document.Width, uv.y * document.Height);
+            hit.texelsPerViewPixel = EstimateTexelsPerViewPixel(rh.triangleIndex);
+            return true;
+        }
+
+        /// <summary>
+        /// 当たった三角形の「テクスチャ上の面積」と「画面上の面積」を比べて、
+        /// 画面の1ピクセルがテクスチャの何ピクセルに当たるかを出す。
+        /// </summary>
+        float EstimateTexelsPerViewPixel(int triangleIndex)
+        {
+            int[] tris = model.Triangles;
+            if (triangleIndex < 0 || triangleIndex * 3 + 2 >= tris.Length) return 1f;
+            int i0 = tris[triangleIndex * 3], i1 = tris[triangleIndex * 3 + 1], i2 = tris[triangleIndex * 3 + 2];
+
+            var tf = model.Collider.transform;
+            Vector3 s0 = viewCamera.WorldToScreenPoint(tf.TransformPoint(model.Vertices[i0]));
+            Vector3 s1 = viewCamera.WorldToScreenPoint(tf.TransformPoint(model.Vertices[i1]));
+            Vector3 s2 = viewCamera.WorldToScreenPoint(tf.TransformPoint(model.Vertices[i2]));
+            float screenArea = Mathf.Abs((s1.x - s0.x) * (s2.y - s0.y) - (s2.x - s0.x) * (s1.y - s0.y));
+
+            Vector2 size = new Vector2(document.Width, document.Height);
+            Vector2 t0 = Vector2.Scale(model.UVs[i0], size), t1 = Vector2.Scale(model.UVs[i1], size), t2 = Vector2.Scale(model.UVs[i2], size);
+            float texArea = Mathf.Abs((t1.x - t0.x) * (t2.y - t0.y) - (t2.x - t0.x) * (t1.y - t0.y));
+
+            if (screenArea < 1e-6f || texArea < 1e-6f) return 1f;
+            return Mathf.Sqrt(texArea / screenArea);
+        }
+
+        // ---------------- ブラシの輪 ----------------
+
+        void MoveCursor(PointerEventData e, Vector2 viewPos)
+        {
+            if (brushCursor == null || document == null) return;
+            SurfaceHit hit = default;
+            bool show = tools.Current != ToolType.Eyedropper && TryMap(viewPos, out hit);
+            brushCursor.gameObject.SetActive(show);
+            if (!show) return;
+
+            var rt = image.rectTransform;
+            var cam = e.pressEventCamera != null ? e.pressEventCamera : e.enterEventCamera;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, e.position, cam, out Vector2 local);
+            brushCursor.rectTransform.anchoredPosition = local - rt.rect.center;
+
+            // テクスチャ上の直径 → 画面（viewTexture）上の直径 → RawImage の大きさに換算
+            float diameter = brush.Radius * 2f / hit.texelsPerViewPixel * (rt.rect.width / viewTexture.width);
+            brushCursor.rectTransform.sizeDelta = new Vector2(diameter, diameter);
+        }
+
+        // ---------------- 顔のテクスチャへの反映 ----------------
+
+        void LateUpdate()
+        {
+            if (document == null) return;
+            FlushComposite();
+            foreach (var layer in document.Stack.Layers) layer.ApplyToTexture(); // レイヤーパネルの見本
+        }
+
+        /// <summary>変わった範囲だけ合成し直して、顔のテクスチャに書く</summary>
+        public void FlushComposite()
+        {
+            if (!document.Stack.TakeDirty(out PixelRect rect)) return;
+            document.Stack.CompositeRegion(compositeBuffer, rect);
+            TextureUtil.WriteRegion(compositeTexture, compositeBuffer, rect);
+            compositeTexture.Apply(false);
+        }
+
+        /// <summary>ブラシの大きさを示す輪の画像を作る（白と黒の二重線で、どんな色の上でも見える）</summary>
+        static Texture2D CreateRingTexture(int size)
+        {
+            var px = new Color[size * size];
+            float c = size * 0.5f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Mathf.Sqrt((x + 0.5f - c) * (x + 0.5f - c) + (y + 0.5f - c) * (y + 0.5f - c));
+                    float a = Mathf.Min(Mathf.Clamp01(c - d), Mathf.Clamp01(d - (c - 3f)));
+                    float shade = d > c - 1.5f ? 0f : 1f;
+                    px[y * size + x] = new Color(shade, shade, shade, a * 0.9f);
+                }
+            return TextureUtil.CreateTexture(size, size, px, "BrushCursor");
+        }
+    }
+}
