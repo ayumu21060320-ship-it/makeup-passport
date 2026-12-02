@@ -16,6 +16,8 @@ namespace Makeup
         public FaceModel faceModel;
         [Tooltip("審査の写真を撮る場所")]
         public PhotoBooth photoBooth;
+        [Tooltip("「審査へ送る」のあとの演出（空なら結果の窓だけ出す）")]
+        public InspectionSequence inspection;
         public int undoCount = 20;
 
         [Header("一致度判定")]
@@ -40,6 +42,7 @@ namespace Makeup
         public MakeupKit Kit { get; private set; }
 
         Color[] passportPhoto; // お手本の写真（photoSize x photoSize）
+        Texture2D passportPhotoTexture;
 
         void Start()
         {
@@ -83,6 +86,7 @@ namespace Makeup
             passportPhoto = photoBooth.Capture(faceModel, passportTexture);
             Destroy(passportTexture);
             passportView.SetImage(passportPhoto, photoBooth.photoSize, photoBooth.photoSize);
+            passportPhotoTexture = TextureUtil.CreateTexture(photoBooth.photoSize, photoBooth.photoSize, passportPhoto, "PassportPhoto");
             passportView.ColorPicked += Tools.PickColorFromPassport;
             passportView.PickFinished += Tools.PassportPickFinished;
 
@@ -92,11 +96,15 @@ namespace Makeup
         /// <summary>「審査へ送る」：今の顔を正面から撮って、お手本の写真と比べる</summary>
         public void Submit()
         {
+            if (inspection != null && inspection.IsPlaying) return;
             paintView.FlushComposite();
             int n = photoBooth.photoSize;
             Color[] photo = photoBooth.Capture(faceModel, paintView.CompositeTexture);
             JudgeResult result = Judge.Evaluate(photo, n, n, passportPhoto, n, n);
-            judgeResult.Show(result);
+
+            // 審査の場面へ（合格ならゲートへ、不合格なら水をかけられて失敗）
+            if (inspection != null) inspection.Play(result, faceModel, Document, paintView, passportPhotoTexture);
+            else judgeResult.Show(result);
         }
     }
 }
