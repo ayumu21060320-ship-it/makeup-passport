@@ -50,7 +50,9 @@ namespace Makeup
             return new[]
             {
                 new RegionMaskEntry(FaceRegion.Eyes, 3f, new Rect(0.28f, 0.50f, 0.44f, 0.08f)),
-                new RegionMaskEntry(FaceRegion.Brows, 1.5f, new Rect(0.29f, 0.585f, 0.42f, 0.05f)),
+                new RegionMaskEntry(FaceRegion.Brows, 1.5f,
+                    new Rect(0.29f, 0.585f, 0.16f, 0.05f),   // 左の眉
+                    new Rect(0.55f, 0.585f, 0.16f, 0.05f)),  // 右の眉
                 new RegionMaskEntry(FaceRegion.Nose, 1.5f, new Rect(0.44f, 0.35f, 0.12f, 0.14f)),
                 new RegionMaskEntry(FaceRegion.Mouth, 1.5f, new Rect(0.38f, 0.21f, 0.24f, 0.08f)),
                 new RegionMaskEntry(FaceRegion.Contour, 2f,

@@ -52,6 +52,9 @@ namespace Makeup
 
         public bool IsPlaying { get; private set; }
 
+        /// <summary>演出が終わったとき（結果を出す前）に呼ぶ。null なら結果の窓を出して「最初から」にする</summary>
+        public System.Action<JudgeResult> Finished;
+
         void Awake()
         {
             if (cutsceneCamera != null) cutsceneCamera.enabled = false;
@@ -144,6 +147,11 @@ namespace Makeup
             }
 
             // ---- 4) 結果を出して終わり ----
+            if (Finished != null)
+            {
+                Finished(result);
+                yield break;
+            }
             judgeResult.Show(result);
             judgeResult.SetCloseButton("最初から", () => SceneManager.LoadScene(SceneManager.GetActiveScene().name));
         }

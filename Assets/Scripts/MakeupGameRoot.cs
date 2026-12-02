@@ -33,6 +33,7 @@ namespace Makeup
         public PassportView passportView;
         public PassportCardUI passportCard;   // 右上のパスポート（顔写真のページ）
         public JudgeResultUI judgeResult;
+        public RequestUI requestUI;           // 依頼が来たときの画面
         public Button submitButton;
 
         // 実行中に作るデータ（ほかのスクリプトから読める）
@@ -45,11 +46,19 @@ namespace Makeup
         Color[] passportPhoto; // お手本の写真（photoSize x photoSize）
         Texture2D passportPhotoTexture;
 
-        /// <summary>今回の客のパスポートの中身（架空の人。遊ぶたびに変わる）</summary>
-        public PassportData Passport { get; private set; }
+        /// <summary>今回の依頼（依頼人の素顔・お手本の顔・報酬など）</summary>
+        public ClientRequest Request { get; private set; }
+
+        /// <summary>今回の依頼人のパスポートの中身（架空の人）</summary>
+        public PassportData Passport => Request.passport;
 
         void Start()
         {
+            // 今回の依頼人を決める（素顔とお手本の顔の違い・報酬など）
+            Request = ClientRequest.Create(GameProgress.CurrentSeed);
+            faceModel.placeholderCustomer = Request.customer;
+            faceModel.placeholderTarget = Request.target;
+
             faceModel.Setup();
             int size = faceModel.textureSize;
 
@@ -92,8 +101,7 @@ namespace Makeup
             passportView.SetImage(passportPhoto, photoBooth.photoSize, photoBooth.photoSize);
             passportPhotoTexture = TextureUtil.CreateTexture(photoBooth.photoSize, photoBooth.photoSize, passportPhoto, "PassportPhoto");
 
-            // パスポートの中身（名前・生年月日など）を決めて、右上と審査の場面のパスポートに書く
-            Passport = PassportData.CreateRandom(System.Environment.TickCount);
+            // パスポートの中身（名前・生年月日など）を、右上と審査の場面のパスポートに書く
             if (passportCard != null)
             {
                 passportCard.SetData(Passport);
@@ -104,6 +112,41 @@ namespace Makeup
             passportView.PickFinished += Tools.PassportPickFinished;
 
             submitButton.onClick.AddListener(Submit);
+            if (inspection != null) inspection.Finished = OnFinished;
+
+            // 依頼の画面を出す（引き受けたら時間が減り始める）
+            topBar.SetMoney(GameProgress.Money);
+            if (requestUI != null)
+                requestUI.Show(Request, passportPhotoTexture,
+                    onAccept: () => topBar.StartTimer(Request.timeLimitSeconds),
+                    onRefuse: NextRequest);
+            else
+                topBar.StartTimer(Request.timeLimitSeconds);
+        }
+
+        /// <summary>審査の結果が出たあと：合格なら報酬が入る。どちらも「次の依頼へ」で続ける</summary>
+        void OnFinished(JudgeResult result)
+        {
+            if (result.Passed)
+            {
+                GameProgress.Money += Request.reward;
+                GameProgress.Succeeded++;
+                judgeResult.footerText = $"報酬 ¥{Request.reward:N0} を受け取った　／　所持金 ¥{GameProgress.Money:N0}";
+            }
+            else
+            {
+                GameProgress.Failed++;
+                judgeResult.footerText = $"報酬は無し　／　所持金 ¥{GameProgress.Money:N0}";
+            }
+            judgeResult.Show(result);
+            judgeResult.SetCloseButton("次の依頼へ", NextRequest);
+        }
+
+        /// <summary>次の依頼人に進む（シーンを読み直す。所持金は GameProgress に残る）</summary>
+        void NextRequest()
+        {
+            GameProgress.NextRequest();
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
         }
 
         /// <summary>「審査へ送る」：今の顔を正面から撮って、お手本の写真と比べる</summary>
@@ -117,7 +160,7 @@ namespace Makeup
 
             // 審査の場面へ（合格ならゲートへ、不合格なら水をかけられて失敗）
             if (inspection != null) inspection.Play(result, faceModel, Document, paintView, passportPhotoTexture);
-            else judgeResult.Show(result);
+            else OnFinished(result);
         }
     }
 }

@@ -97,7 +97,7 @@ namespace Makeup
         {
             return faceTexture != null
                 ? TextureUtil.ReadPixels(faceTexture, textureSize, textureSize)
-                : PlaceholderImages.DrawHeadTexture(textureSize, PlaceholderImages.Customer);
+                : PlaceholderImages.DrawHeadTexture(textureSize, placeholderCustomer ?? PlaceholderImages.Customer);
         }
 
         /// <summary>化粧が乗らない所の印（1 = 塗れない）。無ければ null（全部塗れる）</summary>
@@ -116,6 +116,11 @@ namespace Makeup
 
         /// <summary>仮の頭を使っているか（素顔のテクスチャが空なら仮の頭）</summary>
         public bool IsPlaceholder => faceTexture == null;
+
+        /// <summary>仮の頭で描く素顔の見た目（依頼人ごとに変える。null なら決まった見本の顔）</summary>
+        [NonSerialized] public PlaceholderImages.FaceLook? placeholderCustomer;
+        /// <summary>仮の頭で描くお手本の顔の見た目（null なら決まった見本の顔）</summary>
+        [NonSerialized] public PlaceholderImages.FaceLook? placeholderTarget;
 
         FaceAreaSetup FindArea(PaintArea area)
         {
@@ -163,7 +168,7 @@ namespace Makeup
         {
             return passportFaceTexture != null
                 ? TextureUtil.ReadPixels(passportFaceTexture, textureSize, textureSize)
-                : PlaceholderImages.DrawHeadTexture(textureSize, PlaceholderImages.Passport);
+                : PlaceholderImages.DrawHeadTexture(textureSize, placeholderTarget ?? PlaceholderImages.Passport);
         }
     }
 }

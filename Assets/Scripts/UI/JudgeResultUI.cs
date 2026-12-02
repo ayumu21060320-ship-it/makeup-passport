@@ -22,6 +22,9 @@ namespace Makeup
         /// <summary>null でなければ、合否の文の代わりにこれを出す（演出の最後の「失敗…」など）</summary>
         [System.NonSerialized] public string verdictTextOverride;
 
+        /// <summary>点数の下に足す文（報酬・所持金など）</summary>
+        [System.NonSerialized] public string footerText;
+
         public void Show(JudgeResult result)
         {
             var sb = new StringBuilder();
@@ -35,6 +38,10 @@ namespace Makeup
                   .Append('\n');
             }
             sb.Append($"\n総合一致度  {result.totalScore:0.0}%   （合格ライン {result.passThreshold:0}%）");
+            var worst = result.WorstRegion;
+            if (worst != null && worst.Value.score < result.minRegionScore)
+                sb.Append($"\n{FaceRegionNames.ToJapanese(worst.Value.region)}が違いすぎて怪しまれた（部位の最低ライン {result.minRegionScore:0}%）");
+            if (!string.IsNullOrEmpty(footerText)) sb.Append("\n\n").Append(footerText);
             detailText.text = sb.ToString();
 
             verdictText.text = verdictTextOverride ?? (result.Passed ? "合格！ 入国審査を通過" : "不合格… 怪しまれた");
