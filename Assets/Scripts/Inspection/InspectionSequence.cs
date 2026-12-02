@@ -28,6 +28,8 @@ namespace Makeup
         public Transform exitPoint;        // ゲートの先（合格のとき歩いていく所）
         public Transform inspectorHead;    // 審査官の頭（カメラの向きに使う）
         public ParticleSystem waterSplash; // 水しぶき
+        public Transform passportProp;     // 審査官が手に持つパスポート（子の "Photo" に写真を貼る）
+        public Transform passportHoldPoint; // パスポートを掲げる位置（審査官の顔の横）
         public Transform guardLeft;        // 警備員（失敗のときだけ出てくる）
         public Transform guardRight;
         public Transform detentionDoor;    // 別室の扉の前（警備員が出てきて、客を連れて行く所）
@@ -88,13 +90,17 @@ namespace Makeup
             // ---- 1) ブースまで歩く（横から少し後ろを、ついていくカメラ） ----
             yield return Walk(startPoint.position, boothPoint.position, new Vector3(2.4f, 1.2f, -3.2f));
 
-            // ---- 2) 審査官が見比べる ----
-            yield return Say("審査官「パスポートを拝見します」", 1.6f, ShotOverInspector);
+            // ---- 2) 審査官が見比べる（パスポートを顔の横に掲げて、写真と客の顔を見比べる） ----
             if (passportCard != null) passportCard.SetPhoto(passportTexture);
+            SetPropPhoto(passportTexture);
+            yield return Say("審査官「パスポートを拝見します」", 1.0f, ShotOverInspector);
+            yield return RaisePassport(true);
+            yield return Say("審査官「……」", 1.4f, ShotCompare);
             SetActive(passportPanel, true);
-            yield return Say("審査官「……」", 1.4f, ShotFaceCloseUp);
-            yield return Say("審査官「…………」", 1.2f, ShotOverInspector);
+            yield return Say("審査官「…………」", 1.4f, ShotFaceCloseUp);
             SetActive(passportPanel, false);
+            yield return Say("審査官「………………」", 1.0f, ShotCompare);
+            yield return RaisePassport(false);
 
             if (result.Passed)
             {
@@ -245,6 +251,50 @@ namespace Makeup
             cutsceneCamera.transform.LookAt(headAnchor.position - Vector3.up * 0.3f);
         }
 
+        // ---------------- パスポートを掲げる ----------------
+
+        Vector3 propRestPosition;
+        Quaternion propRestRotation;
+        bool propRestSaved;
+
+        /// <summary>手に持つパスポートの写真の面に、お手本の写真を貼る（縦長 3:4 に合わせて左右を切る）</summary>
+        void SetPropPhoto(Texture texture)
+        {
+            if (passportProp == null) return;
+            var photo = passportProp.Find("Photo");
+            if (photo == null) return;
+            var mat = photo.GetComponent<Renderer>().material;
+            mat.mainTexture = texture;
+            mat.mainTextureScale = new Vector2(0.75f, 1f);
+            mat.mainTextureOffset = new Vector2(0.125f, 0f);
+        }
+
+        /// <summary>up = true で机の上から顔の横へ持ち上げる、false で机に戻す</summary>
+        IEnumerator RaisePassport(bool up)
+        {
+            if (passportProp == null || passportHoldPoint == null) yield break;
+            if (!propRestSaved)
+            {
+                propRestPosition = passportProp.position;
+                propRestRotation = passportProp.rotation;
+                propRestSaved = true;
+            }
+            Vector3 fromPos = up ? propRestPosition : passportHoldPoint.position;
+            Vector3 toPos = up ? passportHoldPoint.position : propRestPosition;
+            Quaternion fromRot = up ? propRestRotation : passportHoldPoint.rotation;
+            Quaternion toRot = up ? passportHoldPoint.rotation : propRestRotation;
+            const float seconds = 0.6f;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / seconds);
+                passportProp.position = Vector3.Lerp(fromPos, toPos, k);
+                passportProp.rotation = Quaternion.Slerp(fromRot, toRot, k);
+                yield return null;
+            }
+            passportProp.position = toPos;
+            passportProp.rotation = toRot;
+        }
+
         IEnumerator Stamp()
         {
             ShotOverInspector();
@@ -280,6 +330,15 @@ namespace Makeup
             cutsceneCamera.transform.LookAt(headAnchor.position);
         }
 
+        /// <summary>客の右肩ごしに、パスポートを掲げて見比べる審査官を映す（参考の写真と同じ構図）</summary>
+        void ShotCompare()
+        {
+            cutsceneCamera.fieldOfView = 38f;
+            Vector3 target = passportProp != null ? (inspectorHead.position + passportProp.position) * 0.5f : inspectorHead.position;
+            cutsceneCamera.transform.position = headAnchor.position + new Vector3(0.55f, 0.15f, -1.1f);
+            cutsceneCamera.transform.LookAt(target);
+        }
+
         /// <summary>客の顔のアップ（正面）</summary>
         void ShotFaceCloseUp()
         {
@@ -294,7 +353,7 @@ namespace Makeup
         {
             cutsceneCamera.fieldOfView = 40f;
             Vector3 mid = (headAnchor.position + inspectorHead.position) * 0.5f;
-            cutsceneCamera.transform.position = mid + new Vector3(3.2f, 0.3f, 0f);
+            cutsceneCamera.transform.position = mid + new Vector3(2.2f, 0.4f, -2.2f); // ブースの仕切りに隠れない、客の側の斜めから
             cutsceneCamera.transform.LookAt(mid);
         }
 
