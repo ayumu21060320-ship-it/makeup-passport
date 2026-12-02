@@ -27,6 +27,7 @@ Unity 6000.4.0f1。決めた後は**版を上げない**（上げるときは本
 - `Face3D/` … 3D の顔。`FaceModel`（塗る顔のモデルと素顔・お手本のテクスチャ）、`PlaceholderHead`（モデルが無いときの仮の頭）、
   `PhotoBooth`（審査の写真を撮る）、`PlaceholderFaceAreas`（仮の頭の、化粧品ごとの塗れる場所とカメラが寄る先）
 - `Judge/` … 一致度判定。`MatchJudge`（64x64 に縮小し Lab 色空間で部位ごとに比べる）、`RegionMaskSet`（部位マスク）
+- `Passport/` … パスポートの中身（`PassportData`。架空の国・架空の人・機械読み取りの2行）。見た目は `UI/PassportCardUI`
 - `Inspection/` … 「審査へ送る」のあとの演出（`InspectionSequence`）。水で化粧が流れる処理は `Core/MakeupWash`。
   審査の場所は `Assets/Editor/InspectionAreaBuilder.cs` が組み立てる
 - `UI/` … uGUI の画面部品。処理は持たず、Core / Tools を呼ぶだけ。`ModelPaintView` が中央の顔の表示と操作

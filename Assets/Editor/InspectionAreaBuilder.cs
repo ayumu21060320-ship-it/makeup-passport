@@ -101,13 +101,10 @@ namespace Makeup.EditorTools
             seq.captionText = UIFactory.CreateText("Caption", band.transform, "", 36);
             UIFactory.Stretch(seq.captionText.rectTransform);
 
-            // 審査官が見ているパスポート（右上）
-            var pass = UIFactory.CreatePanel("PassportPanel", holder, new Color(0.18f, 0.22f, 0.35f, 1f));
-            UIFactory.Place(pass.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-380, -420), new Vector2(-40, -40));
-            var passTitle = UIFactory.CreateText("Title", pass.transform, "PASSPORT", 24);
-            UIFactory.PlaceTopLeft(passTitle.rectTransform, 0, 8, 340, 30);
-            seq.passportImage = UIFactory.CreateRawImage("Photo", pass.transform);
-            UIFactory.PlaceTopLeft(seq.passportImage.rectTransform, 30, 46, 280, 280);
+            // 審査官が見ているパスポート（右上。顔写真のページ）
+            var pass = UIFactory.CreateRect("PassportPanel", holder);
+            UIFactory.Place(pass, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-660, -470), new Vector2(-40, -40));
+            seq.passportCard = PassportCardUI.Create(pass, 600, 423);
             seq.passportPanel = pass.gameObject;
 
             // 「入国許可」のスタンプ（画面の真ん中、少し傾ける）

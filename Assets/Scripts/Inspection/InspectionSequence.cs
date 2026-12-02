@@ -36,8 +36,8 @@ namespace Makeup
         public GameObject editUI;          // メイク画面の UI（演出のあいだは隠す）
         public GameObject captionPanel;    // 下に出るセリフの帯
         public Text captionText;
-        public GameObject passportPanel;   // 審査官が見ているパスポート写真
-        public RawImage passportImage;
+        public GameObject passportPanel;   // 審査官が見ているパスポート
+        public PassportCardUI passportCard;
         public GameObject stampPanel;      // 「入国許可」のスタンプ
         public JudgeResultUI judgeResult;  // 最後に出す結果
         public Image fadePanel;            // 画面を暗くする黒い板（連れて行かれたあと）
@@ -90,7 +90,7 @@ namespace Makeup
 
             // ---- 2) 審査官が見比べる ----
             yield return Say("審査官「パスポートを拝見します」", 1.6f, ShotOverInspector);
-            if (passportImage != null) passportImage.texture = passportTexture;
+            if (passportCard != null) passportCard.SetPhoto(passportTexture);
             SetActive(passportPanel, true);
             yield return Say("審査官「……」", 1.4f, ShotFaceCloseUp);
             yield return Say("審査官「…………」", 1.2f, ShotOverInspector);

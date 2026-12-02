@@ -42,8 +42,11 @@ namespace Makeup
             var cam = e.pressEventCamera != null ? e.pressEventCamera : e.enterEventCamera;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, e.position, cam, out Vector2 local);
             Rect r = rt.rect;
-            int x = Mathf.Clamp(Mathf.FloorToInt((local.x - r.xMin) / r.width * width), 0, width - 1);
-            int y = Mathf.Clamp(Mathf.FloorToInt((local.y - r.yMin) / r.height * height), 0, height - 1);
+            Rect uv = image.uvRect; // 写真の枠に合わせて左右を切っている分を考える
+            float u = uv.x + (local.x - r.xMin) / r.width * uv.width;
+            float v = uv.y + (local.y - r.yMin) / r.height * uv.height;
+            int x = Mathf.Clamp(Mathf.FloorToInt(u * width), 0, width - 1);
+            int y = Mathf.Clamp(Mathf.FloorToInt(v * height), 0, height - 1);
             ColorPicked?.Invoke(pixels[y * width + x]);
         }
     }

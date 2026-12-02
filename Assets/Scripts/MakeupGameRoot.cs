@@ -31,6 +31,7 @@ namespace Makeup
         public LayerPanelUI layerPanel;
         public TopBarUI topBar;
         public PassportView passportView;
+        public PassportCardUI passportCard;   // 右上のパスポート（顔写真のページ）
         public JudgeResultUI judgeResult;
         public Button submitButton;
 
@@ -43,6 +44,9 @@ namespace Makeup
 
         Color[] passportPhoto; // お手本の写真（photoSize x photoSize）
         Texture2D passportPhotoTexture;
+
+        /// <summary>今回の客のパスポートの中身（架空の人。遊ぶたびに変わる）</summary>
+        public PassportData Passport { get; private set; }
 
         void Start()
         {
@@ -87,6 +91,15 @@ namespace Makeup
             Destroy(passportTexture);
             passportView.SetImage(passportPhoto, photoBooth.photoSize, photoBooth.photoSize);
             passportPhotoTexture = TextureUtil.CreateTexture(photoBooth.photoSize, photoBooth.photoSize, passportPhoto, "PassportPhoto");
+
+            // パスポートの中身（名前・生年月日など）を決めて、右上と審査の場面のパスポートに書く
+            Passport = PassportData.CreateRandom(System.Environment.TickCount);
+            if (passportCard != null)
+            {
+                passportCard.SetData(Passport);
+                passportCard.SetPhoto(passportPhotoTexture);
+            }
+            if (inspection != null && inspection.passportCard != null) inspection.passportCard.SetData(Passport);
             passportView.ColorPicked += Tools.PickColorFromPassport;
             passportView.PickFinished += Tools.PassportPickFinished;
 
