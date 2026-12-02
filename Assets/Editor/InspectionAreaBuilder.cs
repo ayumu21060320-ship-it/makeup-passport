@@ -22,6 +22,7 @@ namespace Makeup.EditorTools
             var seq = root.AddComponent<InspectionSequence>();
             seq.editUI = editUI;
             seq.judgeResult = judgeResult;
+            var models = LoadModelSettings(); // 審査官・警備員のモデル（無ければ仮の形）
 
             // ---- 床・待ち線・ゲート ----
             Box("Floor", root.transform, new Vector3(0f, -0.05f, 1f), new Vector3(10f, 0.1f, 18f), Mat("Floor", new Color(0.55f, 0.56f, 0.58f)));
@@ -42,14 +43,49 @@ namespace Makeup.EditorTools
             Box("DetentionDoor", root.transform, new Vector3(-4.88f, 1.05f, -0.5f), new Vector3(0.06f, 2.1f, 1.2f), Mat("Door", new Color(0.45f, 0.12f, 0.12f)));
             Box("DoorSign", root.transform, new Vector3(-4.86f, 2.35f, -0.5f), new Vector3(0.04f, 0.3f, 1.0f), Mat("DoorSign", new Color(0.9f, 0.85f, 0.2f)));
             seq.detentionDoor = Point("DoorPoint", root.transform, new Vector3(-4.6f, 0f, -0.5f));
-            var guardMat = Mat("GuardUniform", new Color(0.10f, 0.10f, 0.12f));
-            seq.guardLeft = Guard("GuardLeft", root.transform, guardMat);
-            seq.guardRight = Guard("GuardRight", root.transform, guardMat);
+            if (models.guardModel != null)
+            {
+                var guardMat = Mat("GuardModelUniform", models.guardColor);
+                seq.guardLeft = SpawnModel("GuardLeft", root.transform, models.guardModel, guardMat, models.height, Vector3.zero, 0f).transform;
+                seq.guardRight = SpawnModel("GuardRight", root.transform, models.guardModel, guardMat, models.height, Vector3.zero, 0f).transform;
+                seq.guardLeft.gameObject.SetActive(false);
+                seq.guardRight.gameObject.SetActive(false);
+            }
+            else
+            {
+                var guardMat = Mat("GuardUniform", new Color(0.10f, 0.10f, 0.12f));
+                seq.guardLeft = Guard("GuardLeft", root.transform, guardMat);
+                seq.guardRight = Guard("GuardRight", root.transform, guardMat);
+            }
 
             // ---- 審査官（ブースの中。客の方 = -Z を向く） ----
+            if (models.inspectorModel != null)
+            {
+                var model = SpawnModel("Inspector", root.transform, models.inspectorModel, Mat("InspectorModelUniform", models.inspectorColor),
+                                       models.height, new Vector3(0f, 0f, 3.0f), 180f);
+                seq.inspectorPoser = model.GetComponent<HumanoidPoser>();
+                Transform head = HumanoidPoser.FindHead(model) ?? FindChildContaining(model.transform, "head");
+                if (head == null)
+                {
+                    head = Point("HeadPoint", model.transform, Vector3.zero);
+                    head.position = model.transform.position + Vector3.up * (models.height - 0.12f);
+                }
+                seq.inspectorHead = head;
+            }
+            else
+            {
+                BuildPlaceholderInspector(root.transform, seq);
+            }
+
+            BuildCustomer(root.transform, seq);
+            return FinishBuild(canvas, root, seq);
+        }
+
+        static void BuildPlaceholderInspector(Transform root, InspectionSequence seq)
+        {
             var uniform = Mat("InspectorUniform", new Color(0.12f, 0.16f, 0.28f));
             var inspector = new GameObject("Inspector").transform;
-            inspector.SetParent(root.transform, false);
+            inspector.SetParent(root, false);
             inspector.localPosition = new Vector3(0f, 0f, 3.0f);
             Prim(PrimitiveType.Capsule, "Body", inspector, new Vector3(0f, 0.85f, 0f), new Vector3(0.75f, 0.85f, 0.55f), uniform);
             var iHead = Prim(PrimitiveType.Sphere, "Head", inspector, new Vector3(0f, 1.95f, 0f), new Vector3(0.36f, 0.42f, 0.38f), Mat("InspectorSkin", new Color(0.86f, 0.70f, 0.58f)));
@@ -58,10 +94,13 @@ namespace Makeup.EditorTools
             Prim(PrimitiveType.Cube, "Cap", inspector, new Vector3(0f, 2.18f, -0.03f), new Vector3(0.42f, 0.1f, 0.46f), uniform);
             Prim(PrimitiveType.Cube, "CapBrim", inspector, new Vector3(0f, 2.14f, -0.24f), new Vector3(0.36f, 0.03f, 0.18f), uniform);
             seq.inspectorHead = iHead.transform;
+        }
 
+        static void BuildCustomer(Transform root, InspectionSequence seq)
+        {
             // ---- 客の体（頭は演出の始めに、化粧した頭をここに付ける） ----
             var customer = new GameObject("Customer").transform;
-            customer.SetParent(root.transform, false);
+            customer.SetParent(root, false);
             customer.localPosition = new Vector3(0f, 0f, -7f);
             Prim(PrimitiveType.Capsule, "Body", customer, new Vector3(0f, 0.78f, 0f), new Vector3(0.6f, 0.78f, 0.42f), Mat("CustomerClothes", new Color(0.55f, 0.25f, 0.22f)));
             var neck = new GameObject("HeadAnchor").transform;
@@ -70,13 +109,19 @@ namespace Makeup.EditorTools
             seq.customer = customer;
             seq.headAnchor = neck;
 
-            seq.startPoint = Point("StartPoint", root.transform, new Vector3(0f, 0f, -7f));
-            seq.boothPoint = Point("BoothPoint", root.transform, new Vector3(0f, 0f, 1.05f));
-            seq.exitPoint = Point("ExitPoint", root.transform, new Vector3(2.4f, 0f, 9f));
+            seq.startPoint = Point("StartPoint", root, new Vector3(0f, 0f, -7f));
+            seq.boothPoint = Point("BoothPoint", root, new Vector3(0f, 0f, 1.05f));
+            seq.exitPoint = Point("ExitPoint", root, new Vector3(2.4f, 0f, 9f));
+        }
 
+        static InspectionSequence FinishBuild(RectTransform canvas, GameObject root, InspectionSequence seq)
+        {
             // ---- 審査官が掲げるパスポート（机の上 → 顔の横に持ち上げて、写真と客の顔を見比べる） ----
             seq.passportProp = PassportProp(root.transform, new Vector3(0.3f, 1.13f, 2.3f));
-            seq.passportHoldPoint = Point("PassportHoldPoint", root.transform, new Vector3(0.38f, 2.0f, 2.55f));
+            // 掲げる位置は、審査官の顔の右前（客の側）
+            var hold = Point("PassportHoldPoint", root.transform, Vector3.zero);
+            hold.position = seq.inspectorHead.position + new Vector3(0.35f, 0.02f, -0.45f);
+            seq.passportHoldPoint = hold;
 
             // ---- 水しぶき（ガラスの仕切りの上を越えて、客の顔へ） ----
             seq.waterSplash = CreateWater(root.transform, new Vector3(0.25f, 2.25f, 2.35f), new Vector3(0f, 1.72f, 1.05f));
@@ -274,6 +319,100 @@ namespace Makeup.EditorTools
             tm.alignment = TextAlignment.Center;
             tm.color = color;
             go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+        }
+
+        // ---------------- 人のモデル（Human Character Dummy など） ----------------
+
+        const string ModelSettingsPath = "Assets/Settings/InspectionModels.asset";
+
+        /// <summary>モデルの設定を読む（無ければ作る）。空の欄は、名前に Dummy が付く人型のモデルを探して入れる</summary>
+        static InspectionModelSettings LoadModelSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<InspectionModelSettings>(ModelSettingsPath);
+            if (settings == null)
+            {
+                settings = ScriptableObject.CreateInstance<InspectionModelSettings>();
+                Directory.CreateDirectory(Path.GetDirectoryName(ModelSettingsPath));
+                AssetDatabase.CreateAsset(settings, ModelSettingsPath);
+            }
+            if (settings.inspectorModel == null || settings.guardModel == null)
+            {
+                var found = FindDummyModel();
+                if (found != null)
+                {
+                    if (settings.inspectorModel == null) settings.inspectorModel = found;
+                    if (settings.guardModel == null) settings.guardModel = found;
+                    EditorUtility.SetDirty(settings);
+                    AssetDatabase.SaveAssets();
+                    Debug.Log("[Makeup] 審査官・警備員のモデルに " + AssetDatabase.GetAssetPath(found) + " を使います（変えるときは " + ModelSettingsPath + "）");
+                }
+                else
+                {
+                    Debug.Log("[Makeup] 名前に Dummy が付く人のモデルが見つからないので、審査官・警備員は仮の形で作ります");
+                }
+            }
+            return settings;
+        }
+
+        /// <summary>名前に Dummy が付くモデルを探す。プレハブ・人型（Humanoid）を優先する</summary>
+        static GameObject FindDummyModel()
+        {
+            GameObject best = null;
+            int bestScore = -1;
+            foreach (string filter in new[] { "Dummy t:Prefab", "Dummy t:Model" })
+            {
+                foreach (string guid in AssetDatabase.FindAssets(filter))
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guid);
+                    var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                    if (go == null || go.GetComponentInChildren<Renderer>(true) == null) continue;
+                    var anim = go.GetComponentInChildren<Animator>(true);
+                    int score = (filter.EndsWith("Prefab") ? 1 : 0) + (anim != null && anim.avatar != null && anim.avatar.isHuman ? 2 : 0);
+                    if (score > bestScore) { best = go; bestScore = score; }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>人のモデルを置く：背の高さを合わせ、制服の色にし、当たり判定を外し、姿勢を付ける部品を足す</summary>
+        static GameObject SpawnModel(string name, Transform parent, GameObject prefab, Material uniform, float height, Vector3 localPos, float yaw)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+
+            // 背の高さを合わせる（足元を床に）
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length > 0)
+            {
+                Bounds b = renderers[0].bounds;
+                foreach (var r in renderers) b.Encapsulate(r.bounds);
+                if (b.size.y > 0.01f) go.transform.localScale *= height / b.size.y;
+                b = renderers[0].bounds;
+                foreach (var r in renderers) b.Encapsulate(r.bounds);
+                go.transform.position += Vector3.up * (parent.position.y + localPos.y - b.min.y);
+            }
+
+            // 全部の材質を制服の色にする
+            foreach (var r in renderers)
+            {
+                var mats = new Material[r.sharedMaterials.Length];
+                for (int i = 0; i < mats.Length; i++) mats[i] = uniform;
+                r.sharedMaterials = mats;
+            }
+
+            foreach (var col in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(col);
+            go.AddComponent<HumanoidPoser>();
+            return go;
+        }
+
+        static Transform FindChildContaining(Transform root, string part)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name.ToLowerInvariant().Contains(part)) return t;
+            return null;
         }
 
         /// <summary>警備員（黒い制服・帽子）。最初は隠しておく</summary>

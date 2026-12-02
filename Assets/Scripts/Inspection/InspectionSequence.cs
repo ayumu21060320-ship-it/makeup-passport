@@ -30,6 +30,7 @@ namespace Makeup
         public ParticleSystem waterSplash; // 水しぶき
         public Transform passportProp;     // 審査官が手に持つパスポート（子の "Photo" に写真を貼る）
         public Transform passportHoldPoint; // パスポートを掲げる位置（審査官の顔の横）
+        public HumanoidPoser inspectorPoser; // 審査官が人のモデルのとき、腕を上げる（無くても動く）
         public Transform guardLeft;        // 警備員（失敗のときだけ出てくる）
         public Transform guardRight;
         public Transform detentionDoor;    // 別室の扉の前（警備員が出てきて、客を連れて行く所）
@@ -281,6 +282,7 @@ namespace Makeup
         IEnumerator RaisePassport(bool up)
         {
             if (passportProp == null || passportHoldPoint == null) yield break;
+            if (inspectorPoser != null) inspectorPoser.raiseRightArm = up;
             if (!propRestSaved)
             {
                 propRestPosition = passportProp.position;
