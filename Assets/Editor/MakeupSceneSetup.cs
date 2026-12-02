@@ -48,16 +48,21 @@ namespace Makeup.EditorTools
             var viewCamera = CreateViewCamera();
             root.photoBooth = CreatePhotoBooth();
 
-            var bg = UIFactory.CreatePanel("Background", canvas, new Color(0.10f, 0.10f, 0.12f, 1f));
+            // メイク画面の UI は EditUI にまとめる（審査の演出のあいだは丸ごと隠す）
+            var editUI = UIFactory.Stretch(UIFactory.CreateRect("EditUI", canvas));
+            var bg = UIFactory.CreatePanel("Background", editUI, new Color(0.10f, 0.10f, 0.12f, 1f));
             UIFactory.Stretch(bg.rectTransform);
             bg.raycastTarget = false;
 
-            root.paintView = BuildFaceView(canvas, viewCamera);
-            root.topBar = BuildTopBar(canvas);
-            root.toolbar = BuildToolbar(canvas);
-            BuildRightPanel(canvas, out root.passportView, out root.layerPanel);
-            BuildBottomBar(canvas, out root.shadePalette, out root.brushSettingsUI, out root.submitButton);
+            root.paintView = BuildFaceView(editUI, viewCamera);
+            root.topBar = BuildTopBar(editUI);
+            root.toolbar = BuildToolbar(editUI);
+            BuildRightPanel(editUI, out root.passportView, out root.layerPanel);
+            BuildBottomBar(editUI, out root.shadePalette, out root.brushSettingsUI, out root.submitButton);
             root.judgeResult = BuildJudgeResult(canvas);
+
+            // 審査の場面（歩く・見比べる・スタンプ／水をかける）
+            root.inspection = InspectionAreaBuilder.Build(canvas, editUI.gameObject, root.judgeResult);
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);

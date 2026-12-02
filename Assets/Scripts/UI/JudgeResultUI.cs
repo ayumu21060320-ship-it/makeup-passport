@@ -19,6 +19,9 @@ namespace Makeup
             if (panel != null) panel.SetActive(false);
         }
 
+        /// <summary>null でなければ、合否の文の代わりにこれを出す（演出の最後の「失敗…」など）</summary>
+        [System.NonSerialized] public string verdictTextOverride;
+
         public void Show(JudgeResult result)
         {
             var sb = new StringBuilder();
@@ -34,11 +37,20 @@ namespace Makeup
             sb.Append($"\n総合一致度  {result.totalScore:0.0}%   （合格ライン {result.passThreshold:0}%）");
             detailText.text = sb.ToString();
 
-            verdictText.text = result.Passed ? "合格！ 入国審査を通過" : "不合格… 怪しまれた";
+            verdictText.text = verdictTextOverride ?? (result.Passed ? "合格！ 入国審査を通過" : "不合格… 怪しまれた");
             verdictText.color = result.Passed ? new Color(0.5f, 0.95f, 0.55f) : new Color(1f, 0.45f, 0.4f);
             panel.SetActive(true);
         }
 
         public void Hide() => panel.SetActive(false);
+
+        /// <summary>下のボタンの文字と、押したときの動きを差し替える（「最初から」など）</summary>
+        public void SetCloseButton(string label, System.Action onClick)
+        {
+            closeButton.onClick.RemoveAllListeners();
+            closeButton.onClick.AddListener(() => onClick());
+            var text = closeButton.GetComponentInChildren<Text>();
+            if (text != null) text.text = label;
+        }
     }
 }
