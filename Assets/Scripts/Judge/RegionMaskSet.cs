@@ -43,6 +43,7 @@ namespace Makeup
         /// <summary>
         /// 仮の矩形マスク。PlaceholderImages が描く仮の顔の位置に合わせてある。
         /// 本物の顔画像を使うときは、マスク画像を差し替えるか、ここの数値を直す。
+        /// 髪はメイクでは変えられないので判定に入れない（入れたいときは FaceRegion.Hair の行を足す）。
         /// </summary>
         public static RegionMaskEntry[] CreateDefaultEntries()
         {
@@ -60,7 +61,6 @@ namespace Makeup
                     new Rect(0.32f, 0.65f, 0.36f, 0.08f),   // おでこ
                     new Rect(0.25f, 0.28f, 0.14f, 0.16f),   // 左のほほ
                     new Rect(0.61f, 0.28f, 0.14f, 0.16f)),  // 右のほほ
-                new RegionMaskEntry(FaceRegion.Hair, 1f, new Rect(0.22f, 0.77f, 0.56f, 0.15f)),
             };
         }
 

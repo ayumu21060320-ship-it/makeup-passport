@@ -29,6 +29,7 @@ namespace Makeup
         public ToolbarUI toolbar;
         public BrushSettingsUI brushSettingsUI;
         public ColorPaletteUI palette;
+        public ColorPickerUI colorPicker;
         public LayerPanelUI layerPanel;
         public TopBarUI topBar;
         public PassportView passportView;
@@ -66,6 +67,7 @@ namespace Makeup
             toolbar.Bind(Tools);
             brushSettingsUI.Bind(Brush);
             palette.Bind(Brush);
+            colorPicker.Bind(Brush);
             layerPanel.Bind(Document);
             topBar.Bind(Document);
             passportView.SetImage(passportPixels, size, size);
