@@ -111,6 +111,25 @@ namespace Makeup
             return px;
         }
 
+        /// <summary>
+        /// 仮の頭の「化粧が乗らない所」の印を作る（白目・黒目 = 1、それ以外 = 0）。
+        /// DrawHeadTexture と同じ描き方で、目だけ白・ほかは黒の顔を描いて、その明るさを使う。
+        /// </summary>
+        public static float[] DrawHeadNoPaintMask(int size)
+        {
+            var black = Color.black;
+            var look = new FaceLook
+            {
+                background = black, skin = black, hair = black, brow = black, lip = black,
+                iris = Color.white, // 黒目も塗れない（白目は DrawFace で白く描かれる）
+                browThickness = Customer.browThickness,
+            };
+            Color[] px = DrawHeadTexture(size, look);
+            var mask = new float[px.Length];
+            for (int i = 0; i < px.Length; i++) mask[i] = px[i].r;
+            return mask;
+        }
+
         /// <summary>楕円を塗る（ふちは1ピクセルぶん半透明にしてギザギザを減らす）</summary>
         static void Ellipse(Color[] px, int size, float cx, float cy, float rx, float ry, Color color)
             => EllipseAbove(px, size, cx, cy, rx, ry, -1f, color);

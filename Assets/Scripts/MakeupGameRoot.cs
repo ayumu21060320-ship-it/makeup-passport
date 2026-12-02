@@ -48,6 +48,7 @@ namespace Makeup
 
             // データを作る（塗る画像は顔のテクスチャ）
             Document = new MakeupDocument(size, size, faceModel.GetBasePixels(), undoCount);
+            Document.NoPaintMask = faceModel.GetNoPaintMask(); // 目の上などには化粧が乗らない
             Brush = new BrushSettings();
             Tools = new ToolController(Document, Brush, paintView);
             Judge = new MatchJudge(judgeSettings);
