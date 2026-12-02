@@ -9,6 +9,7 @@ namespace Makeup
     /// - 顔を映すカメラの絵を RawImage に出す
     /// - 左ボタン（指）で塗る：押した所から顔に向けて線を飛ばし、当たった所のテクスチャに塗る（ISurfaceMapper）
     /// - 右ボタンのドラッグ、または「左へ」「正面」「右へ」のボタンで顔を左右に回す
+    /// - 化粧品を選ぶと、その場所（口紅なら唇）にカメラがなめらかに寄る（FocusOn）
     /// - LateUpdate で、変わった範囲だけ合成し直して顔のテクスチャに反映する
     ///
     /// 道具に渡す座標（viewPos）は、顔を映している画像（viewTexture）のピクセル座標。
@@ -49,6 +50,11 @@ namespace Makeup
         float yaw;                       // 今の左右の向き（度）
         bool needPhysicsSync = true;     // 顔を回したあと、当たり判定の位置を合わせ直す
 
+        // カメラが寄る先
+        Quaternion baseCameraRotation;   // 顔全体を映すときの向き
+        float baseFieldOfView;           // 顔全体を映すときの画角
+        PaintArea focusArea = PaintArea.Skin;
+
         /// <summary>今の顔のテクスチャ（審査の写真を撮るときに使う）</summary>
         public Texture2D CompositeTexture => compositeTexture;
 
@@ -62,6 +68,8 @@ namespace Makeup
             image = GetComponent<RawImage>();
             viewTexture = new RenderTexture(viewResolution, viewResolution, 24) { name = "FaceView" };
             viewCamera.targetTexture = viewTexture;
+            baseCameraRotation = viewCamera.transform.rotation;
+            baseFieldOfView = viewCamera.fieldOfView;
             image.texture = viewTexture;
             image.color = Color.white;
 
@@ -210,6 +218,30 @@ namespace Makeup
             // テクスチャ上の直径 → 画面（viewTexture）上の直径 → RawImage の大きさに換算
             float diameter = brush.Radius * 2f / hit.texelsPerViewPixel * (rt.rect.width / viewTexture.width);
             brushCursor.rectTransform.sizeDelta = new Vector2(diameter, diameter);
+        }
+
+        // ---------------- カメラを寄せる ----------------
+
+        /// <summary>その場所にカメラを寄せる（肌全体なら顔全体に戻す）。実際の動きは Update でなめらかに行う</summary>
+        public void FocusOn(PaintArea area) => focusArea = area;
+
+        void Update()
+        {
+            if (model == null) return;
+
+            Quaternion targetRotation = baseCameraRotation;
+            float targetFov = baseFieldOfView;
+            if (model.TryGetFocus(focusArea, out Vector3 point, out float zoom))
+            {
+                // カメラの位置はそのままで、寄る先の方を向いて、画角を狭くする（＝大きく見える）
+                targetRotation = Quaternion.LookRotation(point - viewCamera.transform.position, Vector3.up);
+                float halfTan = Mathf.Tan(baseFieldOfView * 0.5f * Mathf.Deg2Rad) / zoom;
+                targetFov = 2f * Mathf.Atan(halfTan) * Mathf.Rad2Deg;
+            }
+
+            float t = 1f - Mathf.Exp(-10f * Time.deltaTime); // 毎フレーム少しずつ近づける
+            viewCamera.transform.rotation = Quaternion.Slerp(viewCamera.transform.rotation, targetRotation, t);
+            viewCamera.fieldOfView = Mathf.Lerp(viewCamera.fieldOfView, targetFov, t);
         }
 
         // ---------------- 顔のテクスチャへの反映 ----------------

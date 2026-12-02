@@ -3,6 +3,17 @@ using UnityEngine;
 
 namespace Makeup
 {
+    /// <summary>化粧品を塗れる場所（顔の部位）。化粧品ごとに1つ決まっていて、その外には色が乗らない</summary>
+    public enum PaintArea
+    {
+        Skin,     // 肌全体（目・髪は除く）
+        Brows,    // 眉のまわり
+        Eyelids,  // まぶた（目の上）と目の下少し
+        EyeLine,  // 目のふちのまわり
+        Cheeks,   // ほほ
+        Lips,     // 唇
+    }
+
     /// <summary>化粧品の色1つ（色番）</summary>
     public class Shade
     {
@@ -28,10 +39,12 @@ namespace Makeup
         public readonly float radius;       // 最初の太さ（テクスチャのピクセル）
         public readonly float hardness;     // 最初の硬さ（0〜1）
         public readonly float flow;         // 最初の濃さ（0〜1）
+        public readonly PaintArea area;     // 塗れる場所
 
-        public Cosmetic(string name, float radius, float hardness, float flow)
+        public Cosmetic(string name, PaintArea area, float radius, float hardness, float flow)
         {
             this.name = name;
+            this.area = area;
             this.radius = radius;
             this.hardness = hardness;
             this.flow = flow;

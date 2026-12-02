@@ -51,6 +51,16 @@ namespace Makeup
             var layerNames = cosmetics.ConvertAll(c => c.name).ToArray();
             Document = new MakeupDocument(size, size, faceModel.GetBasePixels(), undoCount, layerNames);
             Document.NoPaintMask = faceModel.GetNoPaintMask(); // 目の上などには化粧が乗らない
+
+            // 化粧品ごとに塗れる場所を決める（口紅なら唇だけ）。同じ場所の印は使い回す
+            var areaMasks = new System.Collections.Generic.Dictionary<PaintArea, float[]>();
+            for (int i = 0; i < cosmetics.Count; i++)
+            {
+                var area = cosmetics[i].area;
+                if (!areaMasks.TryGetValue(area, out float[] mask))
+                    areaMasks[area] = mask = faceModel.GetAreaMask(area);
+                Document.Stack.Layers[i].AllowedMask = mask;
+            }
             Brush = new BrushSettings();
             Tools = new ToolController(Document, Brush, paintView);
             Judge = new MatchJudge(judgeSettings);
@@ -60,6 +70,9 @@ namespace Makeup
             // 画面部品に渡す
             paintView.Bind(Document, Tools, Brush, faceModel);
             toolbar.Bind(Tools, Kit);
+            // 化粧品を選んだら、その場所にカメラを寄せる（口紅なら唇）
+            Kit.Changed += () => paintView.FocusOn(Kit.Current.area);
+            paintView.FocusOn(Kit.Current.area);
             brushSettingsUI.Bind(Brush);
             shadePalette.Bind(Kit);
             layerPanel.Bind(Document);

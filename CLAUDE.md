@@ -25,7 +25,7 @@ Unity 6000.4.0f1。決めた後は**版を上げない**（上げるときは本
   `ISurfaceMapper` が「画面の位置 → テクスチャの位置」の変換。
   `Cosmetics/` に化粧品（`CosmeticCatalog` が化粧品と色番の一覧、`MakeupKit` が今の化粧品・色・混ぜ具合）
 - `Face3D/` … 3D の顔。`FaceModel`（塗る顔のモデルと素顔・お手本のテクスチャ）、`PlaceholderHead`（モデルが無いときの仮の頭）、
-  `PhotoBooth`（審査の写真を撮る）
+  `PhotoBooth`（審査の写真を撮る）、`PlaceholderFaceAreas`（仮の頭の、化粧品ごとの塗れる場所とカメラが寄る先）
 - `Judge/` … 一致度判定。`MatchJudge`（64x64 に縮小し Lab 色空間で部位ごとに比べる）、`RegionMaskSet`（部位マスク）
 - `UI/` … uGUI の画面部品。処理は持たず、Core / Tools を呼ぶだけ。`ModelPaintView` が中央の顔の表示と操作
 - `MakeupGameRoot.cs` … 全部をつなぐ親。`PlaceholderImages.cs` … 画像が無いときの仮の顔

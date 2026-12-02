@@ -20,6 +20,12 @@ namespace Makeup
         public float Opacity { get; internal set; } = 1f;
         public LayerBlendMode BlendMode { get; internal set; } = LayerBlendMode.Normal;
 
+        /// <summary>
+        /// このレイヤーに塗れる場所の印（Pixels と同じ並び。1 = 塗れる、0 = 塗れない、間は少しだけ乗る）。
+        /// 口紅のレイヤーなら唇だけ 1 にする。null なら全部塗れる。
+        /// </summary>
+        public float[] AllowedMask;
+
         Texture2D texture;
         PixelRect textureDirty; // Texture2D にまだ反映していない範囲
 

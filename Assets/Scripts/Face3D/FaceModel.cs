@@ -1,7 +1,24 @@
+using System;
 using UnityEngine;
 
 namespace Makeup
 {
+    /// <summary>化粧品を塗れる場所1つ分の設定（本物のモデル用）</summary>
+    [Serializable]
+    public class FaceAreaSetup
+    {
+        public PaintArea area;
+
+        [Tooltip("塗れる場所の印（白 = 塗れる。顔のテクスチャと同じ UV の画像）。空なら全部塗れる")]
+        public Texture2D mask;
+
+        [Tooltip("この化粧品を選んだときにカメラが寄る先（顔の表面に置いた空の GameObject）。空なら寄らない")]
+        public Transform focusPoint;
+
+        [Tooltip("寄る強さ（何倍に大きく見せるか）")]
+        public float zoom = 2f;
+    }
+
     /// <summary>
     /// 化粧をする顔のモデル。
     /// - 塗る面（Renderer）と、マウスを当てる判定用の形（MeshCollider）を用意する
@@ -27,6 +44,9 @@ namespace Makeup
 
         [Tooltip("化粧が乗らない所の印（白い所 = 目の上など塗れない所。同じ UV の画像）。空なら仮の頭では目を自動で塗れなくする")]
         public Texture2D noPaintMask;
+
+        [Tooltip("化粧品ごとの塗れる場所と、カメラが寄る先。仮の頭では空のままでよい（自動で決まる）")]
+        public FaceAreaSetup[] areas = new FaceAreaSetup[0];
 
         [Tooltip("塗るテクスチャの大きさ（縦横のピクセル数）")]
         public int textureSize = 1024;
@@ -92,6 +112,50 @@ namespace Makeup
             }
             // 仮の頭（素顔のテクスチャも仮のもの）なら、仮の顔の目の位置を塗れなくする
             return faceTexture == null ? PlaceholderImages.DrawHeadNoPaintMask(textureSize) : null;
+        }
+
+        /// <summary>仮の頭を使っているか（素顔のテクスチャが空なら仮の頭）</summary>
+        public bool IsPlaceholder => faceTexture == null;
+
+        FaceAreaSetup FindArea(PaintArea area)
+        {
+            foreach (var a in areas)
+                if (a != null && a.area == area) return a;
+            return null;
+        }
+
+        /// <summary>その場所に塗れるかの印（1 = 塗れる）。null なら全部塗れる</summary>
+        public float[] GetAreaMask(PaintArea area)
+        {
+            var setup = FindArea(area);
+            if (setup != null && setup.mask != null)
+            {
+                Color[] px = TextureUtil.ReadPixels(setup.mask, textureSize, textureSize);
+                var mask = new float[px.Length];
+                for (int i = 0; i < px.Length; i++) mask[i] = Mathf.Max(px[i].r, Mathf.Max(px[i].g, px[i].b)) * px[i].a;
+                return mask;
+            }
+            return IsPlaceholder ? PlaceholderFaceAreas.DrawAreaMask(area, textureSize) : null;
+        }
+
+        /// <summary>その場所を選んだときにカメラが寄る先（ワールド座標）と寄る強さ。寄らないなら false</summary>
+        public bool TryGetFocus(PaintArea area, out Vector3 worldPoint, out float zoom)
+        {
+            var setup = FindArea(area);
+            if (setup != null && setup.focusPoint != null)
+            {
+                worldPoint = setup.focusPoint.position;
+                zoom = Mathf.Max(1f, setup.zoom);
+                return true;
+            }
+            if (IsPlaceholder && PlaceholderFaceAreas.TryGetFocus(area, out Vector3 local, out zoom))
+            {
+                worldPoint = transform.TransformPoint(local);
+                return true;
+            }
+            worldPoint = Vector3.zero;
+            zoom = 1f;
+            return false;
         }
 
         /// <summary>お手本の顔のテクスチャを Color[] で返す</summary>
