@@ -4,5 +4,8 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/Makeup.unity
+    guid: 691fbd30c2c262f4494e6e174c8e2f63
   m_configObjects: {}
