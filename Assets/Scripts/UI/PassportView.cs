@@ -1,0 +1,50 @@
+using System;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace Makeup
+{
+    /// <summary>
+    /// 右上のパスポート写真（お手本）。スポイトを選んでいるとき、押した所の色を拾える。
+    /// パスポート写真を表示する RawImage と同じ GameObject に付ける。
+    /// </summary>
+    [RequireComponent(typeof(RawImage))]
+    public class PassportView : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+    {
+        Color[] pixels;
+        int width, height;
+        RawImage image;
+
+        /// <summary>押した所の色</summary>
+        public event Action<Color> ColorPicked;
+        /// <summary>離した</summary>
+        public event Action PickFinished;
+
+        public void SetImage(Color[] pixels, int width, int height)
+        {
+            this.pixels = pixels;
+            this.width = width;
+            this.height = height;
+            image = GetComponent<RawImage>();
+            image.texture = TextureUtil.CreateTexture(width, height, pixels, "Passport");
+            image.color = Color.white;
+        }
+
+        public void OnPointerDown(PointerEventData e) => Pick(e);
+        public void OnDrag(PointerEventData e) => Pick(e);
+        public void OnPointerUp(PointerEventData e) => PickFinished?.Invoke();
+
+        void Pick(PointerEventData e)
+        {
+            if (pixels == null) return;
+            var rt = image.rectTransform;
+            var cam = e.pressEventCamera != null ? e.pressEventCamera : e.enterEventCamera;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, e.position, cam, out Vector2 local);
+            Rect r = rt.rect;
+            int x = Mathf.Clamp(Mathf.FloorToInt((local.x - r.xMin) / r.width * width), 0, width - 1);
+            int y = Mathf.Clamp(Mathf.FloorToInt((local.y - r.yMin) / r.height * height), 0, height - 1);
+            ColorPicked?.Invoke(pixels[y * width + x]);
+        }
+    }
+}
