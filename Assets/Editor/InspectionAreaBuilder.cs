@@ -23,16 +23,19 @@ namespace Makeup.EditorTools
             seq.editUI = editUI;
             seq.judgeResult = judgeResult;
 
-            // ---- 床・ブース・ゲート ----
+            // ---- 床・待ち線・ゲート ----
             Box("Floor", root.transform, new Vector3(0f, -0.05f, 1f), new Vector3(10f, 0.1f, 18f), Mat("Floor", new Color(0.55f, 0.56f, 0.58f)));
-            var boothMat = Mat("Booth", new Color(0.20f, 0.28f, 0.42f));
-            Box("Desk", root.transform, new Vector3(0f, 0.55f, 2.1f), new Vector3(2.6f, 1.1f, 0.7f), boothMat);
-            Box("BoothBack", root.transform, new Vector3(0f, 1.3f, 3.9f), new Vector3(3.2f, 2.6f, 0.2f), boothMat);
-            Box("BoothSideL", root.transform, new Vector3(-1.5f, 1.3f, 3.0f), new Vector3(0.2f, 2.6f, 1.8f), boothMat);
+            Box("WaitLine", root.transform, new Vector3(0f, 0.005f, -1.2f), new Vector3(1.6f, 0.01f, 0.08f), Mat("WaitLine", new Color(0.95f, 0.8f, 0.1f)));
             var gateMat = Mat("Gate", new Color(0.75f, 0.75f, 0.78f));
             Box("GatePostL", root.transform, new Vector3(1.6f, 0.6f, 4.8f), new Vector3(0.25f, 1.2f, 0.6f), gateMat);
             Box("GatePostR", root.transform, new Vector3(3.2f, 0.6f, 4.8f), new Vector3(0.25f, 1.2f, 0.6f), gateMat);
-            Box("Sign", root.transform, new Vector3(0f, 2.9f, 3.75f), new Vector3(2.4f, 0.45f, 0.05f), Mat("Sign", new Color(0.85f, 0.7f, 0.2f)));
+            Box("BackWall", root.transform, new Vector3(-1.5f, 1.6f, 6.5f), new Vector3(7f, 3.2f, 0.2f), Mat("Wall", new Color(0.70f, 0.70f, 0.66f)));
+            Sign3D("HallSign", root.transform, new Vector3(-1.5f, 2.75f, 6.38f), "入国審査  IMMIGRATION", 0.09f, new Color(0.1f, 0.15f, 0.3f));
+
+            // ---- 審査ブース（レーン 4）：カウンター・ガラスの仕切り・機械 ----
+            Booth(root.transform, 0f, "4", true);
+            // 隣のブース（レーン 3。飾り）
+            Booth(root.transform, -3.3f, "3", false);
 
             // ---- 別室の扉（左の壁）と警備員（失敗のときだけ出てくる） ----
             Box("SideWall", root.transform, new Vector3(-5.0f, 1.5f, 0f), new Vector3(0.2f, 3f, 10f), Mat("Wall", new Color(0.70f, 0.70f, 0.66f)));
@@ -50,6 +53,8 @@ namespace Makeup.EditorTools
             inspector.localPosition = new Vector3(0f, 0f, 3.0f);
             Prim(PrimitiveType.Capsule, "Body", inspector, new Vector3(0f, 0.85f, 0f), new Vector3(0.75f, 0.85f, 0.55f), uniform);
             var iHead = Prim(PrimitiveType.Sphere, "Head", inspector, new Vector3(0f, 1.95f, 0f), new Vector3(0.36f, 0.42f, 0.38f), Mat("InspectorSkin", new Color(0.86f, 0.70f, 0.58f)));
+            Prim(PrimitiveType.Cube, "Badge", inspector, new Vector3(-0.17f, 1.38f, -0.26f), new Vector3(0.08f, 0.1f, 0.02f), Mat("Badge", new Color(0.85f, 0.7f, 0.25f)));
+            Prim(PrimitiveType.Cube, "Patch", inspector, new Vector3(0.38f, 1.45f, 0f), new Vector3(0.02f, 0.12f, 0.1f), Mat("Badge", new Color(0.85f, 0.7f, 0.25f)));
             Prim(PrimitiveType.Cube, "Cap", inspector, new Vector3(0f, 2.18f, -0.03f), new Vector3(0.42f, 0.1f, 0.46f), uniform);
             Prim(PrimitiveType.Cube, "CapBrim", inspector, new Vector3(0f, 2.14f, -0.24f), new Vector3(0.36f, 0.03f, 0.18f), uniform);
             seq.inspectorHead = iHead.transform;
@@ -69,8 +74,12 @@ namespace Makeup.EditorTools
             seq.boothPoint = Point("BoothPoint", root.transform, new Vector3(0f, 0f, 1.05f));
             seq.exitPoint = Point("ExitPoint", root.transform, new Vector3(2.4f, 0f, 9f));
 
-            // ---- 水しぶき（審査官の手元から客の顔へ） ----
-            seq.waterSplash = CreateWater(root.transform, new Vector3(0.25f, 1.55f, 2.4f), new Vector3(0f, 1.72f, 1.05f));
+            // ---- 審査官が掲げるパスポート（机の上 → 顔の横に持ち上げて、写真と客の顔を見比べる） ----
+            seq.passportProp = PassportProp(root.transform, new Vector3(0.3f, 1.13f, 2.3f));
+            seq.passportHoldPoint = Point("PassportHoldPoint", root.transform, new Vector3(0.38f, 2.0f, 2.55f));
+
+            // ---- 水しぶき（ガラスの仕切りの上を越えて、客の顔へ） ----
+            seq.waterSplash = CreateWater(root.transform, new Vector3(0.25f, 2.25f, 2.35f), new Vector3(0f, 1.72f, 1.05f));
 
             // ---- 演出用のカメラ（ふだんは止めておく） ----
             var cam = new GameObject("CutsceneCamera").AddComponent<Camera>();
@@ -126,6 +135,145 @@ namespace Makeup.EditorTools
             fade.transform.SetAsFirstSibling();
             fade.raycastTarget = false;
             seq.fadePanel = fade;
+        }
+
+        /// <summary>
+        /// 審査ブース1つ。カウンター・ガラスの仕切り（下にパスポートを渡す隙間）・左右の仕切り・後ろの壁、
+        /// レーン番号の札、指紋を読む台・顔を撮るカメラ・マイク・審査官の画面。x はブースの真ん中の位置
+        /// </summary>
+        static void Booth(Transform parent, float x, string lane, bool withEquipment)
+        {
+            var booth = new GameObject("Booth" + lane).transform;
+            booth.SetParent(parent, false);
+            booth.localPosition = new Vector3(x, 0f, 0f);
+
+            var body = Mat("BoothPanel", new Color(0.82f, 0.82f, 0.80f));       // 明るい灰色の板
+            var trim = Mat("BoothTrim", new Color(0.30f, 0.32f, 0.36f));   // 縁・柱
+            var top = Mat("CounterTop", new Color(0.55f, 0.52f, 0.48f));   // カウンターの天板
+
+            Box("Counter", booth, new Vector3(0f, 0.55f, 2.1f), new Vector3(2.6f, 1.1f, 0.7f), body);
+            Box("CounterTop", booth, new Vector3(0f, 1.12f, 2.05f), new Vector3(2.7f, 0.04f, 0.85f), top);
+            Box("SideL", booth, new Vector3(-1.4f, 1.3f, 3.0f), new Vector3(0.1f, 2.6f, 2.0f), body);
+            Box("SideR", booth, new Vector3(1.4f, 1.3f, 3.0f), new Vector3(0.1f, 2.6f, 2.0f), body);
+            Box("Back", booth, new Vector3(0f, 1.3f, 3.95f), new Vector3(2.9f, 2.6f, 0.1f), body);
+            Box("Roof", booth, new Vector3(0f, 2.62f, 3.0f), new Vector3(2.9f, 0.06f, 2.0f), trim);
+
+            // ガラスの仕切り（カウンターとの間に、パスポートを渡す隙間を空ける）と枠
+            Box("Glass", booth, new Vector3(0f, 1.68f, 2.0f), new Vector3(2.6f, 0.75f, 0.02f), GlassMaterial());
+            Box("GlassFrameTop", booth, new Vector3(0f, 2.06f, 2.0f), new Vector3(2.7f, 0.04f, 0.05f), trim);
+            Box("GlassPostL", booth, new Vector3(-1.33f, 1.68f, 2.0f), new Vector3(0.05f, 0.8f, 0.05f), trim);
+            Box("GlassPostR", booth, new Vector3(1.33f, 1.68f, 2.0f), new Vector3(0.05f, 0.8f, 0.05f), trim);
+
+            // レーン番号の札（黄色い丸に黒い数字）
+            var plate = Prim(PrimitiveType.Cylinder, "LanePlate", booth, new Vector3(-0.9f, 2.4f, 1.98f), new Vector3(0.36f, 0.01f, 0.36f), Mat("LanePlate", new Color(0.98f, 0.82f, 0.1f)));
+            plate.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            Sign3D("LaneNumber", booth, new Vector3(-0.9f, 2.4f, 1.96f), lane, 0.2f, Color.black);
+
+            if (!withEquipment) return;
+
+            // 指紋を読む台（客の側。上が緑に光る）
+            Box("FingerprintScanner", booth, new Vector3(0.55f, 1.2f, 1.82f), new Vector3(0.22f, 0.1f, 0.18f), Mat("Device", new Color(0.85f, 0.85f, 0.83f)));
+            Box("ScannerGlass", booth, new Vector3(0.55f, 1.255f, 1.82f), new Vector3(0.14f, 0.01f, 0.1f), Mat("ScannerLight", new Color(0.2f, 0.9f, 0.4f)));
+            // 顔を撮るカメラ（スタンドの上で、客の方を向く）
+            var dark = Mat("DeviceDark", new Color(0.12f, 0.12f, 0.14f));
+            Prim(PrimitiveType.Cylinder, "CameraPole", booth, new Vector3(-0.55f, 1.6f, 2.15f), new Vector3(0.03f, 0.45f, 0.03f), dark);
+            Box("FaceCamera", booth, new Vector3(-0.55f, 2.1f, 2.1f), new Vector3(0.22f, 0.12f, 0.12f), dark);
+            var lens = Prim(PrimitiveType.Cylinder, "Lens", booth, new Vector3(-0.55f, 2.1f, 2.02f), new Vector3(0.07f, 0.02f, 0.07f), Mat("Lens", new Color(0.05f, 0.05f, 0.08f)));
+            lens.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            // マイク（細い首の先に赤い頭）
+            var mic = Prim(PrimitiveType.Cylinder, "MicNeck", booth, new Vector3(0.15f, 1.3f, 2.2f), new Vector3(0.015f, 0.18f, 0.015f), dark);
+            mic.transform.localRotation = Quaternion.Euler(-25f, 0f, 0f);
+            Prim(PrimitiveType.Sphere, "MicHead", booth, new Vector3(0.15f, 1.47f, 2.12f), new Vector3(0.06f, 0.06f, 0.06f), Mat("MicRed", new Color(0.8f, 0.15f, 0.12f)));
+            // 審査官の画面（内側。少し傾ける）
+            var monitor = Box("Monitor", booth, new Vector3(-0.15f, 1.35f, 2.55f), new Vector3(0.5f, 0.32f, 0.04f), dark);
+            monitor.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+        }
+
+        /// <summary>ガラス（半透明。Unity に最初から入っている Standard の「Fade」の設定）</summary>
+        static Material GlassMaterial()
+        {
+            string path = MaterialFolder + "/Glass.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null) return mat;
+            bool urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null;
+            mat = new Material(Shader.Find(urp ? "Universal Render Pipeline/Lit" : "Standard")) { name = "Glass" };
+            mat.color = new Color(0.8f, 0.9f, 0.95f, 0.18f);
+            if (urp)
+            {
+                mat.SetFloat("_Surface", 1f); // 半透明
+                mat.SetOverrideTag("RenderType", "Transparent");
+            }
+            else
+            {
+                mat.SetFloat("_Mode", 2f); // Fade
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.EnableKeyword("_ALPHABLEND_ON");
+            }
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.SetFloat("_Glossiness", 0.9f);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            Directory.CreateDirectory(MaterialFolder);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        /// <summary>
+        /// 審査官が持つパスポート（紺色の表紙＋中の顔写真のページ）。
+        /// 写真の面（Photo）は客の側（-Z）を向き、演出の始めにお手本の写真を貼る
+        /// </summary>
+        static Transform PassportProp(Transform parent, Vector3 pos)
+        {
+            var prop = new GameObject("PassportProp").transform;
+            prop.SetParent(parent, false);
+            prop.localPosition = pos;
+            Box("Cover", prop, new Vector3(0f, 0f, 0.004f), new Vector3(0.2f, 0.14f, 0.008f), Mat("PassportCover", new Color(0.12f, 0.14f, 0.32f)));
+            var page = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            page.name = "Page";
+            Object.DestroyImmediate(page.GetComponent<Collider>());
+            page.transform.SetParent(prop, false);
+            page.transform.localScale = new Vector3(0.19f, 0.13f, 1f);
+            page.GetComponent<Renderer>().sharedMaterial = Mat("PassportPage", new Color(0.95f, 0.91f, 0.89f));
+            var photo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            photo.name = "Photo";
+            Object.DestroyImmediate(photo.GetComponent<Collider>());
+            photo.transform.SetParent(prop, false);
+            photo.transform.localPosition = new Vector3(-0.055f, -0.005f, -0.001f);
+            photo.transform.localScale = new Vector3(0.05f, 0.067f, 1f);
+            photo.GetComponent<Renderer>().sharedMaterial = PhotoMaterial();
+            prop.localRotation = Quaternion.Euler(80f, 0f, 0f); // 最初は机の上に寝かせておく
+            return prop;
+        }
+
+        static Material PhotoMaterial()
+        {
+            string path = MaterialFolder + "/PassportPhoto.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null) return mat;
+            bool urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null;
+            mat = new Material(Shader.Find(urp ? "Universal Render Pipeline/Unlit" : "Unlit/Texture")) { name = "PassportPhoto" };
+            Directory.CreateDirectory(MaterialFolder);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        /// <summary>立体の文字（看板・レーン番号）。Unity に入っている標準の書体を使う</summary>
+        static void Sign3D(string name, Transform parent, Vector3 pos, string text, float size, Color color)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            var tm = go.AddComponent<TextMesh>();
+            var font = UIFactory.DefaultFont;
+            tm.font = font;
+            tm.text = text;
+            tm.fontSize = 64;
+            tm.characterSize = size * 0.15f;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.color = color;
+            go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
         }
 
         /// <summary>警備員（黒い制服・帽子）。最初は隠しておく</summary>
