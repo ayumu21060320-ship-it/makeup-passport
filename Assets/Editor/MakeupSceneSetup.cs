@@ -42,11 +42,17 @@ namespace Makeup.EditorTools
             var canvas = CreateCanvas();
             var root = new GameObject("MakeupGame").AddComponent<MakeupGameRoot>();
 
+            // 3D の顔・光・顔を映すカメラ・審査の写真を撮るカメラ
+            CreateLight();
+            root.faceModel = CreateFaceModel();
+            var viewCamera = CreateViewCamera();
+            root.photoBooth = CreatePhotoBooth();
+
             var bg = UIFactory.CreatePanel("Background", canvas, new Color(0.10f, 0.10f, 0.12f, 1f));
             UIFactory.Stretch(bg.rectTransform);
             bg.raycastTarget = false;
 
-            root.canvasView = BuildFaceCanvas(canvas);
+            root.paintView = BuildFaceView(canvas, viewCamera);
             root.topBar = BuildTopBar(canvas);
             root.toolbar = BuildToolbar(canvas);
             BuildRightPanel(canvas, out root.passportView, out root.layerPanel);
@@ -62,14 +68,97 @@ namespace Makeup.EditorTools
 
         // ---------------- カメラ・EventSystem・Canvas ----------------
 
+        /// <summary>画面全体のカメラ。UI の後ろを塗りつぶすだけで、3D の物は映さない（顔は FaceViewCamera が映す）</summary>
         static void CreateCamera()
         {
             var cam = new GameObject("Main Camera").AddComponent<Camera>();
             cam.tag = "MainCamera";
             cam.orthographic = true;
+            cam.cullingMask = 0;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.10f, 0.10f, 0.12f, 1f);
             cam.transform.position = new Vector3(0, 0, -10);
+        }
+
+        // ---------------- 3D の顔 ----------------
+
+        const string FaceMaterialPath = "Assets/Materials/FaceSkin.mat";
+
+        static void CreateLight()
+        {
+            // 正面やや上・やや右から当てる光（審査の写真も同じ光で撮る）
+            var light = new GameObject("Directional Light").AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 1.0f;
+            light.shadows = LightShadows.None;
+            light.transform.rotation = Quaternion.Euler(25f, -15f, 0f);
+
+            // まわりからの弱い光（影の側が真っ黒にならないように）
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.45f, 0.45f, 0.45f, 1f);
+            RenderSettings.skybox = null;
+        }
+
+        static FaceModel CreateFaceModel()
+        {
+            var go = new GameObject("FaceModel");
+            go.transform.localScale = PlaceholderHead.DefaultScale; // 仮の頭の形（縦長・奥行き少なめ）
+            go.AddComponent<MeshFilter>(); // メッシュは再生したときに仮の頭を作って入れる
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = GetOrCreateFaceMaterial();
+            var model = go.AddComponent<FaceModel>();
+            model.faceRenderer = renderer;
+            return model;
+        }
+
+        /// <summary>顔の材質（Unity に最初から入っているシェーダーを使う。テカりは控えめ）</summary>
+        static Material GetOrCreateFaceMaterial()
+        {
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(FaceMaterialPath);
+            if (mat != null) return mat;
+
+            bool urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null;
+            var shader = Shader.Find(urp ? "Universal Render Pipeline/Lit" : "Standard");
+            mat = new Material(shader) { name = "FaceSkin" };
+            mat.SetFloat(urp ? "_Smoothness" : "_Glossiness", 0.15f);
+            Directory.CreateDirectory(Path.GetDirectoryName(FaceMaterialPath));
+            AssetDatabase.CreateAsset(mat, FaceMaterialPath);
+            AssetDatabase.SaveAssets();
+            return mat;
+        }
+
+        /// <summary>中央に出す顔を映すカメラ（少し遠くから狭い画角で、ゆがみの少ない見た目にする）</summary>
+        static Camera CreateViewCamera()
+        {
+            var cam = new GameObject("FaceViewCamera").AddComponent<Camera>();
+            cam.fieldOfView = 25f;
+            cam.nearClipPlane = 0.1f;
+            cam.farClipPlane = 50f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.20f, 0.21f, 0.24f, 1f);
+            cam.transform.position = new Vector3(0f, 0.05f, -5f);
+            cam.depth = -10; // 画面全体のカメラより先に描く
+            return cam;
+        }
+
+        /// <summary>
+        /// 審査の写真を撮るカメラ。真正面から、遠近感なし（Orthographic）で撮る。
+        /// 構図は、仮の頭の写真の中で、目・眉・口などが部位マスクの仮の矩形の位置に来るように合わせてある。
+        /// </summary>
+        static PhotoBooth CreatePhotoBooth()
+        {
+            var cam = new GameObject("PhotoCamera").AddComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 1.25f;
+            cam.nearClipPlane = 0.1f;
+            cam.farClipPlane = 50f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.80f, 0.84f, 0.88f, 1f); // パスポート写真の背景の色
+            cam.transform.position = new Vector3(0f, 0.125f, -5f);
+            cam.enabled = false; // 撮るときだけ PhotoBooth が動かす
+            var booth = cam.gameObject.AddComponent<PhotoBooth>();
+            booth.photoCamera = cam;
+            return booth;
         }
 
         static void CreateEventSystem()
@@ -102,22 +191,38 @@ namespace Makeup.EditorTools
             return (RectTransform)go.transform;
         }
 
-        // ---------------- 中央：顔キャンバス ----------------
+        // ---------------- 中央：顔の表示 ----------------
 
-        static MakeupCanvasView BuildFaceCanvas(RectTransform canvas)
+        static ModelPaintView BuildFaceView(RectTransform canvas, Camera viewCamera)
         {
             var area = UIFactory.CreateRect("FaceArea", canvas);
             UIFactory.Place(area, Vector2.zero, Vector2.one, new Vector2(ToolbarW, BottomBarH), new Vector2(-RightPanelW, -TopBarH));
 
-            var face = UIFactory.CreateRawImage("FaceCanvas", area);
+            var face = UIFactory.CreateRawImage("FaceView", area);
             face.rectTransform.anchorMin = face.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             face.rectTransform.sizeDelta = new Vector2(FaceSize, FaceSize);
             face.color = new Color(0.3f, 0.3f, 0.3f, 1f); // 再生するまでは灰色の四角
-            var view = face.gameObject.AddComponent<MakeupCanvasView>();
+            var view = face.gameObject.AddComponent<ModelPaintView>();
+            view.viewCamera = viewCamera;
 
             view.brushCursor = UIFactory.CreateRawImage("BrushCursor", face.transform);
             view.brushCursor.raycastTarget = false;
+
+            // 顔を回すボタン（顔の左上に縦に並べる）
+            view.turnLeftButton = TurnButton(area, "左へ", 0);
+            view.frontButton = TurnButton(area, "正面", 1);
+            view.turnRightButton = TurnButton(area, "右へ", 2);
+
+            var hint = UIFactory.CreateText("Hint", area, "右ドラッグでも回せます", 16, TextAnchor.MiddleLeft);
+            UIFactory.PlaceTopLeft(hint.rectTransform, 12, 12 + 3 * 48, 220, 24);
             return view;
+        }
+
+        static Button TurnButton(Transform parent, string label, int index)
+        {
+            var b = UIFactory.CreateButton(label, parent, label, 18);
+            UIFactory.PlaceTopLeft((RectTransform)b.transform, 12, 12 + index * 48, 90, 40);
+            return b;
         }
 
         // ---------------- 上：元に戻す・やり直し・全消去・残り時間 ----------------

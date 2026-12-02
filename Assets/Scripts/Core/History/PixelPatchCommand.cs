@@ -5,14 +5,15 @@ namespace Makeup
     /// <summary>
     /// レイヤーの一部の範囲を塗り替えた操作（ブラシ1本・消しゴム1本・全消去）。
     /// 画面全体ではなく、書き換わった四角い範囲の「前の色」と「後の色」だけを持つ（メモリ節約）。
+    /// さらに色は 8 ビット（Color32、1ピクセル 4 バイト）で持つ。Color（16 バイト）の 1/4 で、見た目は変わらない。
     /// </summary>
     public class PixelPatchCommand : IUndoCommand
     {
         readonly LayerStack stack;
         readonly PaintLayer layer;
         readonly PixelRect rect;
-        readonly Color[] before;
-        readonly Color[] after;
+        readonly Color32[] before;
+        readonly Color32[] after;
 
         /// <param name="beforeFull">塗る前のレイヤー全体のコピー</param>
         public PixelPatchCommand(LayerStack stack, PaintLayer layer, PixelRect rect, Color[] beforeFull)
@@ -27,7 +28,7 @@ namespace Makeup
         public void Undo() => Restore(before);
         public void Redo() => Restore(after);
 
-        void Restore(Color[] patch)
+        void Restore(Color32[] patch)
         {
             int i = 0;
             for (int y = rect.yMin; y < rect.yMax; y++)
@@ -41,9 +42,9 @@ namespace Makeup
             if (index >= 0) stack.ActiveIndex = index;
         }
 
-        static Color[] Extract(Color[] src, int width, PixelRect rect)
+        static Color32[] Extract(Color[] src, int width, PixelRect rect)
         {
-            var patch = new Color[rect.Width * rect.Height];
+            var patch = new Color32[rect.Width * rect.Height];
             int i = 0;
             for (int y = rect.yMin; y < rect.yMax; y++)
                 for (int x = rect.xMin; x < rect.xMax; x++)

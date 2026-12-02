@@ -69,6 +69,48 @@ namespace Makeup
             return px;
         }
 
+        /// <summary>
+        /// 仮の頭（PlaceholderHead）に貼る、素顔のテクスチャを描く。
+        /// 顔の正面は、DrawFace の顔の楕円を頭の正面にまっすぐ映した形にする。
+        /// こうすると、正面から撮った審査の写真の中で、目・眉・口などが DrawFace と同じ位置に来る
+        /// （部位マスクの仮の矩形がそのまま使える）。後頭部は髪、首のあたりは肌。
+        /// </summary>
+        public static Color[] DrawHeadTexture(int size, FaceLook look)
+        {
+            // 正面の絵（背景は肌の色にして、顔のふちに背景の色がにじまないようにする）
+            const int faceSize = 1024;
+            var faceLook = look;
+            faceLook.background = look.skin;
+            Color[] face = DrawFace(faceSize, faceLook);
+
+            var px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float v = (y + 0.5f) / size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size;
+                    Vector3 p = PlaceholderHead.PointOnSphere(u, v);
+                    Color c;
+                    if (p.z < 0f)
+                    {
+                        // 正面側：球の上の (x, y) を、DrawFace の顔の楕円（中心 0.5,0.45・半径 0.30,0.38）に当てはめる
+                        float fx = 0.5f + p.x * 0.30f;
+                        float fy = 0.45f + p.y * 0.38f;
+                        int ix = Mathf.Clamp(Mathf.FloorToInt(fx * faceSize), 0, faceSize - 1);
+                        int iy = Mathf.Clamp(Mathf.FloorToInt(fy * faceSize), 0, faceSize - 1);
+                        c = face[iy * faceSize + ix];
+                    }
+                    else
+                    {
+                        c = p.y > -0.2f ? look.hair : look.skin; // 後ろ側：髪（首の近くは肌）
+                    }
+                    px[y * size + x] = c;
+                }
+            }
+            return px;
+        }
+
         /// <summary>楕円を塗る（ふちは1ピクセルぶん半透明にしてギザギザを減らす）</summary>
         static void Ellipse(Color[] px, int size, float cx, float cy, float rx, float ry, Color color)
             => EllipseAbove(px, size, cx, cy, rx, ry, -1f, color);

@@ -22,12 +22,13 @@ namespace Makeup
 
         public event Action<ToolType> ToolChanged;
 
-        public ToolController(MakeupDocument document, BrushSettings brush)
+        /// <param name="mapper">画面の位置 → 塗るテクスチャの位置 の変換（3D の顔なら ModelPaintView）</param>
+        public ToolController(MakeupDocument document, BrushSettings brush, ISurfaceMapper mapper)
         {
             this.brush = brush;
-            Register(ToolType.Brush, new BrushTool(document, brush));
-            Register(ToolType.Eraser, new EraserTool(document, brush));
-            Register(ToolType.Eyedropper, new EyedropperTool(document, SetColor, OnEyedropperFinished));
+            Register(ToolType.Brush, new BrushTool(document, brush, mapper));
+            Register(ToolType.Eraser, new EraserTool(document, brush, mapper));
+            Register(ToolType.Eyedropper, new EyedropperTool(document, mapper, SetColor, OnEyedropperFinished));
             // フェーズ2: Register(ToolType.Blur, new BlurTool(...)); など
         }
 

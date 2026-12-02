@@ -11,21 +11,18 @@ namespace Makeup
     /// </summary>
     public class MakeupGameRoot : MonoBehaviour
     {
-        [Header("画像（空なら仮の顔を自動で描く）")]
-        [Tooltip("客の素顔。大きさは自由（キャンバスの大きさに合わせて縮小・拡大される）")]
-        public Texture2D faceTexture;
-        [Tooltip("パスポート写真（お手本）")]
-        public Texture2D passportTexture;
-
-        [Header("キャンバス")]
-        public int canvasSize = 512;
+        [Header("顔（3D）")]
+        [Tooltip("化粧をする顔のモデル。素顔・お手本のテクスチャはこの部品で設定する")]
+        public FaceModel faceModel;
+        [Tooltip("審査の写真を撮る場所")]
+        public PhotoBooth photoBooth;
         public int undoCount = 20;
 
         [Header("一致度判定")]
         public JudgeSettings judgeSettings = new JudgeSettings();
 
         [Header("画面部品")]
-        public MakeupCanvasView canvasView;
+        public ModelPaintView paintView;
         public ToolbarUI toolbar;
         public BrushSettingsUI brushSettingsUI;
         public ColorPaletteUI palette;
@@ -42,45 +39,46 @@ namespace Makeup
         public ToolController Tools { get; private set; }
         public MatchJudge Judge { get; private set; }
 
-        Color[] passportPixels;
+        Color[] passportPhoto; // お手本の写真（photoSize x photoSize）
 
         void Start()
         {
-            int size = canvasSize;
+            faceModel.Setup();
+            int size = faceModel.textureSize;
 
-            // 画像を読む（無ければ仮の顔を描く）
-            Color[] facePixels = faceTexture != null
-                ? TextureUtil.ReadPixels(faceTexture, size, size)
-                : PlaceholderImages.DrawFace(size, PlaceholderImages.Customer);
-            passportPixels = passportTexture != null
-                ? TextureUtil.ReadPixels(passportTexture, size, size)
-                : PlaceholderImages.DrawFace(size, PlaceholderImages.Passport);
-
-            // データを作る
-            Document = new MakeupDocument(size, size, facePixels, undoCount);
+            // データを作る（塗る画像は顔のテクスチャ）
+            Document = new MakeupDocument(size, size, faceModel.GetBasePixels(), undoCount);
             Brush = new BrushSettings();
-            Tools = new ToolController(Document, Brush);
+            Tools = new ToolController(Document, Brush, paintView);
             Judge = new MatchJudge(judgeSettings);
 
             // 画面部品に渡す
-            canvasView.Bind(Document, Tools, Brush);
+            paintView.Bind(Document, Tools, Brush, faceModel);
             toolbar.Bind(Tools);
             brushSettingsUI.Bind(Brush);
             palette.Bind(Brush);
             colorPicker.Bind(Brush);
             layerPanel.Bind(Document);
             topBar.Bind(Document);
-            passportView.SetImage(passportPixels, size, size);
+
+            // お手本：同じ顔にお手本のテクスチャを貼って、正面から撮った写真
+            var passportTexture = TextureUtil.CreateTexture(size, size, faceModel.GetPassportPixels(), "PassportFace");
+            passportPhoto = photoBooth.Capture(faceModel, passportTexture);
+            Destroy(passportTexture);
+            passportView.SetImage(passportPhoto, photoBooth.photoSize, photoBooth.photoSize);
             passportView.ColorPicked += Tools.PickColorFromPassport;
             passportView.PickFinished += Tools.PassportPickFinished;
+
             submitButton.onClick.AddListener(Submit);
         }
 
-        /// <summary>「審査へ送る」：合成した顔とパスポート写真を比べて結果を出す</summary>
+        /// <summary>「審査へ送る」：今の顔を正面から撮って、お手本の写真と比べる</summary>
         public void Submit()
         {
-            Color[] face = Document.Stack.GetCompositeImage();
-            JudgeResult result = Judge.Evaluate(face, Document.Width, Document.Height, passportPixels, canvasSize, canvasSize);
+            paintView.FlushComposite();
+            int n = photoBooth.photoSize;
+            Color[] photo = photoBooth.Capture(faceModel, paintView.CompositeTexture);
+            JudgeResult result = Judge.Evaluate(photo, n, n, passportPhoto, n, n);
             judgeResult.Show(result);
         }
     }
