@@ -57,7 +57,7 @@ namespace Makeup.EditorTools
             root.paintView = BuildFaceView(editUI, viewCamera);
             root.topBar = BuildTopBar(editUI);
             root.toolbar = BuildToolbar(editUI);
-            BuildRightPanel(editUI, out root.passportView, out root.layerPanel);
+            BuildRightPanel(editUI, out root.passportView, out root.passportCard, out root.layerPanel);
             BuildBottomBar(editUI, out root.shadePalette, out root.brushSettingsUI, out root.submitButton);
             root.judgeResult = BuildJudgeResult(canvas);
 
@@ -305,7 +305,7 @@ namespace Makeup.EditorTools
 
         // ---------------- 右：パスポート写真（上）とレイヤーパネル（下） ----------------
 
-        static void BuildRightPanel(RectTransform canvas, out PassportView passport, out LayerPanelUI layers)
+        static void BuildRightPanel(RectTransform canvas, out PassportView passport, out PassportCardUI card, out LayerPanelUI layers)
         {
             var panel = UIFactory.CreatePanel("RightPanel", canvas, UIFactory.PanelColor);
             UIFactory.Place(panel.rectTransform, new Vector2(1, 0), Vector2.one, new Vector2(-RightPanelW, BottomBarH), new Vector2(0, -TopBarH));
@@ -313,14 +313,12 @@ namespace Makeup.EditorTools
             // 上半分：パスポート写真
             var top = UIFactory.CreateRect("PassportArea", panel.transform);
             UIFactory.Place(top, new Vector2(0, 0.5f), Vector2.one, Vector2.zero, Vector2.zero);
-            var title = UIFactory.CreateText("Title", top, "パスポート写真（お手本）", 22);
+            var title = UIFactory.CreateText("Title", top, "パスポート（お手本）", 22);
             UIFactory.PlaceTopLeft(title.rectTransform, 0, 6, RightPanelW, 30);
-            var photo = UIFactory.CreateRawImage("PassportPhoto", top);
-            photo.rectTransform.anchorMin = photo.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            photo.rectTransform.anchoredPosition = new Vector2(0, -16);
-            photo.rectTransform.sizeDelta = new Vector2(350, 350);
-            photo.color = new Color(0.3f, 0.3f, 0.3f, 1f);
-            passport = photo.gameObject.AddComponent<PassportView>();
+            // パスポートの顔写真のページ。写真を押すとスポイトで色を拾える
+            card = PassportCardUI.Create(top, 444, 313);
+            ((RectTransform)card.transform).anchoredPosition = new Vector2(0, -18);
+            passport = card.photo.gameObject.AddComponent<PassportView>();
 
             // 下半分：化粧ごとの表示（レイヤーは化粧品ごとに自動で分かれる）
             var bottom = UIFactory.CreatePanel("LayerPanel", panel.transform, new Color(0.13f, 0.14f, 0.16f, 1f));
