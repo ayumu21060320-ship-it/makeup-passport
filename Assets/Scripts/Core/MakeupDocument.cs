@@ -31,6 +31,22 @@ namespace Makeup
             Stack.Insert(0, new PaintLayer(NextLayerName(), width, height));
         }
 
+        /// <summary>
+        /// 化粧が乗らない所の印（目の上など）。テクスチャと同じ並びで、1 = 塗れない、0 = 塗れる、間の値は少しだけ乗る。
+        /// null なら全部塗れる。
+        /// </summary>
+        public float[] NoPaintMask
+        {
+            get => noPaintMask;
+            set
+            {
+                if (value != null && value.Length != Width * Height)
+                    throw new ArgumentException("NoPaintMask の大きさがテクスチャと合いません");
+                noPaintMask = value;
+            }
+        }
+        float[] noPaintMask;
+
         public int Width => Stack.Width;
         public int Height => Stack.Height;
         public bool IsStroking => strokeLayer != null;

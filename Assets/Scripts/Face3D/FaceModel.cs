@@ -25,6 +25,9 @@ namespace Makeup
         [Tooltip("お手本（パスポート用）の顔のテクスチャ。同じ UV で、化粧を終えた顔。空なら仮の顔を描く")]
         public Texture2D passportFaceTexture;
 
+        [Tooltip("化粧が乗らない所の印（白い所 = 目の上など塗れない所。同じ UV の画像）。空なら仮の頭では目を自動で塗れなくする")]
+        public Texture2D noPaintMask;
+
         [Tooltip("塗るテクスチャの大きさ（縦横のピクセル数）")]
         public int textureSize = 1024;
 
@@ -75,6 +78,20 @@ namespace Makeup
             return faceTexture != null
                 ? TextureUtil.ReadPixels(faceTexture, textureSize, textureSize)
                 : PlaceholderImages.DrawHeadTexture(textureSize, PlaceholderImages.Customer);
+        }
+
+        /// <summary>化粧が乗らない所の印（1 = 塗れない）。無ければ null（全部塗れる）</summary>
+        public float[] GetNoPaintMask()
+        {
+            if (noPaintMask != null)
+            {
+                Color[] px = TextureUtil.ReadPixels(noPaintMask, textureSize, textureSize);
+                var mask = new float[px.Length];
+                for (int i = 0; i < px.Length; i++) mask[i] = Mathf.Max(px[i].r, Mathf.Max(px[i].g, px[i].b)) * px[i].a;
+                return mask;
+            }
+            // 仮の頭（素顔のテクスチャも仮のもの）なら、仮の顔の目の位置を塗れなくする
+            return faceTexture == null ? PlaceholderImages.DrawHeadNoPaintMask(textureSize) : null;
         }
 
         /// <summary>お手本の顔のテクスチャを Color[] で返す</summary>

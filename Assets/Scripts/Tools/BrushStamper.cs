@@ -47,10 +47,11 @@ namespace Makeup
         /// <summary>
         /// pixels（レイヤー）の center の位置に円形ブラシを1回押す。
         /// erase = true なら色を乗せる代わりに透明にしていく（消しゴム）。
+        /// noPaint（塗れない所の印。1 = 塗れない、0 = 塗れる、null = 全部塗れる）が 1 の所には何もしない。
         /// 書き換えた範囲を返す。
         /// </summary>
         public static PixelRect StampDab(Color[] pixels, int width, int height, Vector2 center,
-                                         BrushSettings brush, bool erase)
+                                         BrushSettings brush, bool erase, float[] noPaint = null)
         {
             float radius = brush.Radius;
             float hardness = brush.Hardness;
@@ -72,9 +73,10 @@ namespace Makeup
                     float dx = (x + 0.5f) - center.x;
                     float d = Mathf.Sqrt(dx * dx + dy * dy) / radius; // 0 = 中心、1 = ふち
                     float strength = Falloff(d, hardness) * flow;
+                    int i = row + x;
+                    if (noPaint != null) strength *= 1f - noPaint[i]; // 目の上などには乗らない
                     if (strength <= 0f) continue;
 
-                    int i = row + x;
                     pixels[i] = erase ? Erase(pixels[i], strength) : PaintOver(pixels[i], color, strength);
                 }
             }
