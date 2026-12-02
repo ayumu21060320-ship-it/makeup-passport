@@ -8,104 +8,125 @@ namespace Makeup
     /// - 歩いている：位置が動いていれば、足と腕を前後に振る（自動で判定）
     /// - パスポートを掲げる：右腕を前に上げる（raiseRightArm = true の間）
     ///
-    /// 仕組み：Unity の人型（Humanoid）の「筋肉」の値（-1〜1）を毎フレーム書き換える（HumanPoseHandler）。
-    /// モデルの Rig が Humanoid になっていることが必要。腕の下ろし具合などは Inspector で調整できる。
+    /// 仕組み：腕と足の骨だけを、毎フレーム「この方向を向け」と直接回す。
+    /// 体（腰）の位置には触らないので、モデルがどこかへ動いてしまうことはない。
+    /// 向きはモデルの向き（前 = +Z、右 = +X、上 = +Y）で考える。
+    /// モデルの Rig が Humanoid であることが必要（骨の場所を Unity に教えてもらうため）。
     /// </summary>
     public class HumanoidPoser : MonoBehaviour
     {
-        [Tooltip("腕を下ろす量（大きいほど下がる）。T の字のままなら大きく、体にめり込むなら小さくする")]
-        public float armsDown = 0.65f;
-        [Tooltip("歩くときの足の振りの大きさ")]
-        public float legSwing = 0.45f;
-        [Tooltip("歩くときの腕の振りの大きさ")]
-        public float armSwing = 0.35f;
+        [Tooltip("腕を下ろす角度（度）。90 で真下。T の字のままなら大きく、体にめり込むなら小さくする")]
+        public float armsDownAngle = 75f;
+        [Tooltip("歩くときの足の振り（度）")]
+        public float legSwingAngle = 25f;
+        [Tooltip("歩くときの腕の振り（度）")]
+        public float armSwingAngle = 20f;
         [Tooltip("1 秒あたりの歩幅のくり返し回数")]
         public float stepRate = 1.8f;
 
         [Tooltip("true の間、右腕を前に上げる（パスポートを掲げる）")]
         public bool raiseRightArm;
 
-        Animator animator;
-        HumanPoseHandler handler;
-        HumanPose pose;
-        Vector3 lastPosition;
-        float walkPhase;
-        float walkAmount; // 0 = 止まっている、1 = 歩いている（なめらかに切り替える）
-        float raiseAmount;
+        /// <summary>1本の骨：最初の向き（モデルから見た向き）と、次の骨への方向</summary>
+        class Bone
+        {
+            public Transform t;
+            public Quaternion initial;   // モデルから見た最初の回転
+            public Vector3 initialDir;   // モデルから見た、次の骨への最初の方向
+        }
 
-        // 使う筋肉の番号（名前から探す）
-        int lArmDownUp, rArmDownUp, lArmFrontBack, rArmFrontBack, lForearm, rForearm;
-        int lLegFrontBack, rLegFrontBack, lKnee, rKnee;
+        Bone lUpperArm, rUpperArm, lLowerArm, rLowerArm, lUpperLeg, rUpperLeg, lLowerLeg, rLowerLeg;
+        Vector3 lastPosition;
+        float walkPhase, walkAmount, raiseAmount;
+        bool ready;
 
         void Start()
         {
-            animator = GetComponentInChildren<Animator>();
+            var animator = GetComponentInChildren<Animator>();
             if (animator == null || animator.avatar == null || !animator.avatar.isHuman)
             {
                 Debug.LogWarning($"[Makeup] {name}: 人型（Humanoid）のモデルではないので、姿勢を付けられません。モデルの Rig を Humanoid にしてください。");
                 enabled = false;
                 return;
             }
-            handler = new HumanPoseHandler(animator.avatar, animator.transform);
-            lastPosition = transform.position;
 
-            lArmDownUp = Muscle("Left Arm Down-Up");
-            rArmDownUp = Muscle("Right Arm Down-Up");
-            lArmFrontBack = Muscle("Left Arm Front-Back");
-            rArmFrontBack = Muscle("Right Arm Front-Back");
-            lForearm = Muscle("Left Forearm Stretch");
-            rForearm = Muscle("Right Forearm Stretch");
-            lLegFrontBack = Muscle("Left Upper Leg Front-Back");
-            rLegFrontBack = Muscle("Right Upper Leg Front-Back");
-            lKnee = Muscle("Left Lower Leg Stretch");
-            rKnee = Muscle("Right Lower Leg Stretch");
+            lUpperArm = Make(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm);
+            rUpperArm = Make(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm);
+            lLowerArm = Make(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand);
+            rLowerArm = Make(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand);
+            lUpperLeg = Make(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg);
+            rUpperLeg = Make(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg);
+            lLowerLeg = Make(animator, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot);
+            rLowerLeg = Make(animator, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot);
+
+            // 動かすのはこの部品だけにする（Animator が骨を上書きしないように止める）
+            animator.enabled = false;
+            lastPosition = transform.position;
+            ready = true;
         }
 
-        static int Muscle(string name) => System.Array.IndexOf(HumanTrait.MuscleName, name);
+        Bone Make(Animator animator, HumanBodyBones bone, HumanBodyBones child)
+        {
+            Transform t = animator.GetBoneTransform(bone);
+            Transform c = animator.GetBoneTransform(child);
+            if (t == null || c == null) return null;
+            Quaternion toModel = Quaternion.Inverse(transform.rotation);
+            return new Bone
+            {
+                t = t,
+                initial = toModel * t.rotation,
+                initialDir = (toModel * (c.position - t.position)).normalized,
+            };
+        }
 
         void LateUpdate()
         {
-            if (handler == null) return;
+            if (!ready) return;
 
             // 動いた量から、歩いているかを決める
             float dt = Mathf.Max(Time.deltaTime, 0.0001f);
             Vector3 delta = transform.position - lastPosition;
             delta.y = 0f;
             lastPosition = transform.position;
-            float speed = delta.magnitude / dt;
-            walkAmount = Mathf.MoveTowards(walkAmount, speed > 0.2f ? 1f : 0f, dt * 4f);
+            walkAmount = Mathf.MoveTowards(walkAmount, delta.magnitude / dt > 0.2f ? 1f : 0f, dt * 4f);
             if (walkAmount > 0f) walkPhase += dt * stepRate * Mathf.PI * 2f;
             raiseAmount = Mathf.MoveTowards(raiseAmount, raiseRightArm ? 1f : 0f, dt * 3f);
+            float swing = Mathf.Sin(walkPhase) * walkAmount; // -1〜1
 
-            handler.GetHumanPose(ref pose);
-            float swing = Mathf.Sin(walkPhase) * walkAmount;
+            // ---- 腕：下ろして、歩くときは足と逆に前後に振る ----
+            float down = armsDownAngle * Mathf.Deg2Rad;
+            Vector3 leftArm = new Vector3(-Mathf.Cos(down), -Mathf.Sin(down), 0f);  // 左腕（モデルの左 = -X）
+            Vector3 rightArm = new Vector3(Mathf.Cos(down), -Mathf.Sin(down), 0f);  // 右腕（モデルの右 = +X）
+            leftArm = Forward(leftArm, -swing * armSwingAngle);
+            rightArm = Forward(rightArm, swing * armSwingAngle);
+            // パスポートを掲げる：右腕を前に出し、ひじを曲げて手を顔の高さへ
+            Vector3 rightRaised = new Vector3(0.35f, -0.15f, 0.92f).normalized;
+            rightArm = Vector3.Slerp(rightArm, rightRaised, raiseAmount);
+            Vector3 rightForearm = Vector3.Slerp(rightArm, new Vector3(-0.1f, 0.85f, 0.5f).normalized, raiseAmount);
 
-            // 腕：下ろして、歩くときは足と逆に振る
-            Set(lArmDownUp, -armsDown);
-            Set(rArmDownUp, Mathf.Lerp(-armsDown, 0.35f, raiseAmount));
-            Set(lArmFrontBack, -swing * armSwing);
-            Set(rArmFrontBack, Mathf.Lerp(swing * armSwing, 0.9f, raiseAmount));
-            Set(lForearm, 0.9f);
-            Set(rForearm, Mathf.Lerp(0.9f, 0.1f, raiseAmount));
+            Aim(lUpperArm, leftArm);
+            Aim(rUpperArm, rightArm);
+            Aim(lLowerArm, Forward(leftArm, 10f));   // ひじを少しだけ曲げる
+            Aim(rLowerArm, raiseAmount > 0f ? rightForearm : Forward(rightArm, 10f));
 
-            // 足：前後に振って、後ろに来た足のひざを少し曲げる
-            Set(lLegFrontBack, swing * legSwing);
-            Set(rLegFrontBack, -swing * legSwing);
-            Set(lKnee, 1f - Mathf.Max(0f, -swing) * 0.6f);
-            Set(rKnee, 1f - Mathf.Max(0f, swing) * 0.6f);
-
-            handler.SetHumanPose(ref pose);
+            // ---- 足：前後に振って、後ろに来た足のひざを曲げる ----
+            Vector3 lLeg = Forward(Vector3.down, swing * legSwingAngle);
+            Vector3 rLeg = Forward(Vector3.down, -swing * legSwingAngle);
+            Aim(lUpperLeg, lLeg);
+            Aim(rUpperLeg, rLeg);
+            Aim(lLowerLeg, Forward(lLeg, -Mathf.Max(0f, -swing) * 35f)); // 後ろの足はひざが曲がる（足先が後ろへ）
+            Aim(rLowerLeg, Forward(rLeg, -Mathf.Max(0f, swing) * 35f));
         }
 
-        void Set(int muscle, float value)
-        {
-            if (muscle >= 0 && pose.muscles != null && muscle < pose.muscles.Length)
-                pose.muscles[muscle] = Mathf.Clamp(value, -1f, 1f);
-        }
+        /// <summary>方向 dir を、前（+Z）の方へ angle 度だけ倒す（右 = +X の軸のまわりに回す）</summary>
+        static Vector3 Forward(Vector3 dir, float angle) => Quaternion.AngleAxis(-angle, Vector3.right) * dir;
 
-        void OnDestroy()
+        /// <summary>骨を、モデルから見て dir の方向に向ける（最初の姿勢からの回転で）</summary>
+        void Aim(Bone b, Vector3 dir)
         {
-            handler?.Dispose();
+            if (b == null) return;
+            Quaternion turn = Quaternion.FromToRotation(b.initialDir, dir.normalized);
+            b.t.rotation = transform.rotation * (turn * b.initial);
         }
 
         /// <summary>頭の骨（カメラの向きに使う）。人型でなければ null</summary>
