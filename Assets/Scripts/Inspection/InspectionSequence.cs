@@ -10,7 +10,8 @@ namespace Makeup
     /// 1) 客が審査官のブースまで歩いていく
     /// 2) 審査官がパスポートと顔を見比べる
     /// 3) 合格：「入国許可」のスタンプ → ゲートを通っていく
-    ///    不合格（＝失敗）：顔に水をかけられ、化粧が上から筋になって流れ落ち、すっぴんを晒される
+    ///    不合格（＝失敗）：顔に水をかけられ、化粧が上から筋になって流れ落ち、すっぴんを晒される。
+    ///    そのあと警備員が2人出てきて、両脇を抱えて別室へ連れて行く
     /// 4) 結果（部位ごとの点数）を出して終わり。「最初から」でやり直し
     ///
     /// 審査の場所（床・ブース・審査官・客の体・ゲート・水しぶき・カメラ）はシーン自動作成が置く。
@@ -27,6 +28,9 @@ namespace Makeup
         public Transform exitPoint;        // ゲートの先（合格のとき歩いていく所）
         public Transform inspectorHead;    // 審査官の頭（カメラの向きに使う）
         public ParticleSystem waterSplash; // 水しぶき
+        public Transform guardLeft;        // 警備員（失敗のときだけ出てくる）
+        public Transform guardRight;
+        public Transform detentionDoor;    // 別室の扉の前（警備員が出てきて、客を連れて行く所）
 
         [Header("画面")]
         public GameObject editUI;          // メイク画面の UI（演出のあいだは隠す）
@@ -36,6 +40,7 @@ namespace Makeup
         public RawImage passportImage;
         public GameObject stampPanel;      // 「入国許可」のスタンプ
         public JudgeResultUI judgeResult;  // 最後に出す結果
+        public Image fadePanel;            // 画面を暗くする黒い板（連れて行かれたあと）
 
         [Header("調整")]
         [Tooltip("客に付けたときの頭の大きさ（メイク画面の頭の大きさに対する割合）")]
@@ -51,6 +56,9 @@ namespace Makeup
             SetActive(captionPanel, false);
             SetActive(passportPanel, false);
             SetActive(stampPanel, false);
+            SetActive(guardLeft != null ? guardLeft.gameObject : null, false);
+            SetActive(guardRight != null ? guardRight.gameObject : null, false);
+            SetActive(fadePanel != null ? fadePanel.gameObject : null, false);
         }
 
         /// <summary>演出を始める（審査の結果はもう出ている）</summary>
@@ -123,6 +131,8 @@ namespace Makeup
                 paintView.FlushComposite();
 
                 yield return Say("すっぴんがバレた！", 2.0f, ShotFaceCloseUp);
+                if (guardLeft != null && guardRight != null && detentionDoor != null)
+                    yield return TakenAway();
                 SetActive(captionPanel, false);
                 judgeResult.verdictTextOverride = "失敗…… 入国できなかった";
             }
@@ -130,6 +140,83 @@ namespace Makeup
             // ---- 4) 結果を出して終わり ----
             judgeResult.Show(result);
             judgeResult.SetCloseButton("最初から", () => SceneManager.LoadScene(SceneManager.GetActiveScene().name));
+        }
+
+        // ---------------- 失敗：別室へ連れて行かれる ----------------
+
+        IEnumerator TakenAway()
+        {
+            yield return Say("審査官「警備員！」", 1.0f, ShotWide);
+
+            // 警備員が扉から出てきて、客の両脇につく
+            Vector3 door = detentionDoor.position;
+            Vector3 c = customer.position;
+            Vector3 toDoor = (door - c); toDoor.y = 0f; toDoor.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, toDoor); // 進む方向から見た右
+            guardLeft.gameObject.SetActive(true);
+            guardRight.gameObject.SetActive(true);
+            guardLeft.position = door + side * 0.3f;
+            guardRight.position = door - side * 0.3f;
+            guardLeft.rotation = guardRight.rotation = Quaternion.LookRotation(-toDoor, Vector3.up); // 客の方を向いて出てくる
+            Vector3 leftSpot = c - side * 0.55f, rightSpot = c + side * 0.55f;
+            SetActive(captionPanel, false);
+
+            float seconds = Vector3.Distance(door, c) / (walkSpeed * 1.6f); // 警備員は早足
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                float k = t / seconds;
+                MoveWalker(guardLeft, Vector3.Lerp(door + side * 0.3f, leftSpot, k), t);
+                MoveWalker(guardRight, Vector3.Lerp(door - side * 0.3f, rightSpot, k), t);
+                ShotWide();
+                yield return null;
+            }
+
+            // 両脇を抱えて扉まで連れて行く（客は少し暴れる）
+            yield return Say("客「ちょ、ちょっと待って……！」", 0.8f, ShotWide);
+            Quaternion face = Quaternion.LookRotation(toDoor, Vector3.up);
+            guardLeft.rotation = guardRight.rotation = face;
+            Vector3 end = door - toDoor * 0.2f;
+            seconds = Vector3.Distance(c, end) / walkSpeed;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                Vector3 p = Vector3.Lerp(c, end, t / seconds);
+                MoveWalker(customer, p, t);
+                customer.rotation = face * Quaternion.Euler(0f, Mathf.Sin(t * 14f) * 18f, Mathf.Sin(t * 11f) * 6f); // じたばた
+                MoveWalker(guardLeft, p - side * 0.55f, t);
+                MoveWalker(guardRight, p + side * 0.55f, t);
+                ShotWide();
+                yield return null;
+            }
+
+            // 扉の向こうへ消えて、画面が暗くなる
+            if (fadePanel != null)
+            {
+                fadePanel.gameObject.SetActive(true);
+                for (float t = 0f; t < 1f; t += Time.deltaTime)
+                {
+                    fadePanel.color = new Color(0f, 0f, 0f, t);
+                    yield return null;
+                }
+                fadePanel.color = Color.black;
+            }
+            yield return Say("そのまま別室へ連れて行かれた……", 2.2f, null);
+        }
+
+        /// <summary>歩いている人を p の位置に置く（上下に少し揺らす）</summary>
+        static void MoveWalker(Transform walker, Vector3 p, float t)
+        {
+            p.y += Mathf.Abs(Mathf.Sin(t * 9f)) * 0.05f;
+            walker.position = p;
+        }
+
+        /// <summary>引きの構図：ブースの前と別室の扉が両方入るように、斜め前から</summary>
+        void ShotWide()
+        {
+            cutsceneCamera.fieldOfView = 45f;
+            Vector3 c = customer.position;
+            Vector3 mid = (c + detentionDoor.position) * 0.5f + Vector3.up * 1.1f;
+            cutsceneCamera.transform.position = mid + new Vector3(2.5f, 1.4f, -5.5f);
+            cutsceneCamera.transform.LookAt(mid);
         }
 
         // ---------------- 動き ----------------

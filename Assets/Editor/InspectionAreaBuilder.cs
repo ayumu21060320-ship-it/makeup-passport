@@ -34,6 +34,15 @@ namespace Makeup.EditorTools
             Box("GatePostR", root.transform, new Vector3(3.2f, 0.6f, 4.8f), new Vector3(0.25f, 1.2f, 0.6f), gateMat);
             Box("Sign", root.transform, new Vector3(0f, 2.9f, 3.75f), new Vector3(2.4f, 0.45f, 0.05f), Mat("Sign", new Color(0.85f, 0.7f, 0.2f)));
 
+            // ---- 別室の扉（左の壁）と警備員（失敗のときだけ出てくる） ----
+            Box("SideWall", root.transform, new Vector3(-5.0f, 1.5f, 0f), new Vector3(0.2f, 3f, 10f), Mat("Wall", new Color(0.70f, 0.70f, 0.66f)));
+            Box("DetentionDoor", root.transform, new Vector3(-4.88f, 1.05f, -0.5f), new Vector3(0.06f, 2.1f, 1.2f), Mat("Door", new Color(0.45f, 0.12f, 0.12f)));
+            Box("DoorSign", root.transform, new Vector3(-4.86f, 2.35f, -0.5f), new Vector3(0.04f, 0.3f, 1.0f), Mat("DoorSign", new Color(0.9f, 0.85f, 0.2f)));
+            seq.detentionDoor = Point("DoorPoint", root.transform, new Vector3(-4.6f, 0f, -0.5f));
+            var guardMat = Mat("GuardUniform", new Color(0.10f, 0.10f, 0.12f));
+            seq.guardLeft = Guard("GuardLeft", root.transform, guardMat);
+            seq.guardRight = Guard("GuardRight", root.transform, guardMat);
+
             // ---- 審査官（ブースの中。客の方 = -Z を向く） ----
             var uniform = Mat("InspectorUniform", new Color(0.12f, 0.16f, 0.28f));
             var inspector = new GameObject("Inspector").transform;
@@ -113,6 +122,25 @@ namespace Makeup.EditorTools
             stampText.color = new Color(0.8f, 0.1f, 0.1f);
             UIFactory.Stretch(stampText.rectTransform);
             seq.stampPanel = stamp.gameObject;
+
+            // 画面を暗くする黒い板（連れて行かれたあと。セリフの帯より後ろ）
+            var fade = UIFactory.CreatePanel("FadePanel", holder, new Color(0, 0, 0, 0));
+            UIFactory.Stretch(fade.rectTransform);
+            fade.transform.SetAsFirstSibling();
+            fade.raycastTarget = false;
+            seq.fadePanel = fade;
+        }
+
+        /// <summary>警備員（黒い制服・帽子）。最初は隠しておく</summary>
+        static Transform Guard(string name, Transform parent, Material uniform)
+        {
+            var g = new GameObject(name).transform;
+            g.SetParent(parent, false);
+            Prim(PrimitiveType.Capsule, "Body", g, new Vector3(0f, 0.9f, 0f), new Vector3(0.8f, 0.9f, 0.55f), uniform);
+            Prim(PrimitiveType.Sphere, "Head", g, new Vector3(0f, 2.0f, 0f), new Vector3(0.36f, 0.42f, 0.38f), Mat("GuardSkin", new Color(0.78f, 0.62f, 0.50f)));
+            Prim(PrimitiveType.Cube, "Cap", g, new Vector3(0f, 2.23f, 0f), new Vector3(0.42f, 0.1f, 0.46f), uniform);
+            g.gameObject.SetActive(false);
+            return g;
         }
 
         // ---------------- 水しぶき ----------------
