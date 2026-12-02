@@ -11,12 +11,12 @@ Unity 6000.4.0f1。決めた後は**版を上げない**（上げるときは本
 ## 技術の決まり
 - 2D、UI は uGUI（Canvas + RawImage）。**シェーダーは使わない**（重くなったら本人に聞いてから検討）
 - 顔キャンバスは 512x512。塗りは `Color[]` を直接書き換え、`LateUpdate` でまとめて `Texture2D` に反映
-- 描画モード（乗算など）はシェーダー無しでは RawImage を重ねて表示できないので、C# で合成した1枚を表示する
+- 画面の顔は、素顔と全レイヤーを C# で合成した1枚を表示する（レイヤーごとの RawImage を重ねない）
 - コードのコメントは日本語。本人は C# は書けるがグラフィックスの知識は浅いので、分かりやすい構成を優先
 - 1つのクラスに機能を詰め込まず、役割ごとに分ける
 
 ## コードの場所（`Assets/Scripts/`）
-- `Core/` … 絵のデータ。`PaintLayer`（レイヤー1枚）、`LayerStack`（重なりと合成）、`BlendMath`（描画モードの式）、
+- `Core/` … 絵のデータ。`PaintLayer`（レイヤー1枚）、`LayerStack`（重なりと合成）、`BlendMath`（重ね方の式。画面では「通常」だけ使う）、
   `MakeupDocument`（取り消せる操作の入口）、`History/`（元に戻す・やり直し）
 - `Tools/` … 道具。`IPaintTool` の形で作り、`ToolController` に登録する。`BrushStamper` が円形ブラシと線の補間
 - `Judge/` … 一致度判定。`MatchJudge`（64x64 に縮小し Lab 色空間で部位ごとに比べる）、`RegionMaskSet`（部位マスク）

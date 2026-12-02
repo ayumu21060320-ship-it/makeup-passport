@@ -40,7 +40,7 @@ namespace Makeup
 
         public void Setup(PaintLayer layer, bool selected, Action onSelect, Action onToggleVisible)
         {
-            nameLabel.text = layer.Name + "  [" + LayerBlendModeNames.ToJapanese(layer.BlendMode) + "]";
+            nameLabel.text = layer.Name;
             visibilityLabel.text = layer.Visible ? "表示" : "非表示";
             thumbnail.texture = layer.Texture;
             thumbnail.color = layer.Visible ? Color.white : new Color(1, 1, 1, 0.3f);

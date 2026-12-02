@@ -50,7 +50,7 @@ namespace Makeup.EditorTools
             root.topBar = BuildTopBar(canvas);
             root.toolbar = BuildToolbar(canvas);
             BuildRightPanel(canvas, out root.passportView, out root.layerPanel);
-            BuildBottomBar(canvas, out root.palette, out root.brushSettingsUI, out root.submitButton);
+            BuildBottomBar(canvas, out root.palette, out root.colorPicker, out root.brushSettingsUI, out root.submitButton);
             root.judgeResult = BuildJudgeResult(canvas);
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
@@ -208,13 +208,8 @@ namespace Makeup.EditorTools
             layers.opacityValue = UIFactory.CreateText("OpacityValue", bottom.transform, "100 %", 18, TextAnchor.MiddleRight);
             UIFactory.PlaceTopLeft(layers.opacityValue.rectTransform, 350, 50, 85, 34);
 
-            var modes = new[] { LayerBlendMode.Normal, LayerBlendMode.Multiply, LayerBlendMode.Screen, LayerBlendMode.Overlay };
-            layers.blendButtons = new Button[modes.Length];
-            for (int i = 0; i < modes.Length; i++)
-                layers.blendButtons[i] = SmallButton(bottom.transform, LayerBlendModeNames.ToJapanese(modes[i]), 5 + i * w, 90, w - 4, 34, 16);
-
             var list = UIFactory.CreateRect("Rows", bottom.transform);
-            UIFactory.Place(list, Vector2.zero, Vector2.one, new Vector2(6, 6), new Vector2(-6, -132));
+            UIFactory.Place(list, Vector2.zero, Vector2.one, new Vector2(6, 6), new Vector2(-6, -92));
             var layout = list.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 3;
             layout.childControlWidth = true;
@@ -233,12 +228,24 @@ namespace Makeup.EditorTools
 
         // ---------------- 下：色パレット・スライダー・審査へ送る ----------------
 
-        static void BuildBottomBar(RectTransform canvas, out ColorPaletteUI palette, out BrushSettingsUI sliders, out Button submit)
+        static void BuildBottomBar(RectTransform canvas, out ColorPaletteUI palette, out ColorPickerUI picker, out BrushSettingsUI sliders, out Button submit)
         {
             var bar = UIFactory.CreatePanel("BottomBar", canvas, UIFactory.PanelColor);
             UIFactory.Place(bar.rectTransform, Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, BottomBarH));
 
-            // 色パレット（2段 × 10色）
+            var colorLabel = UIFactory.CreateText("ColorLabel", bar.transform, "色", 18, TextAnchor.MiddleLeft);
+            UIFactory.PlaceTopLeft(colorLabel.rectTransform, 24, 2, 100, 26);
+
+            // カラーピッカー（四角＝鮮やかさ×明るさ、縦の帯＝色合い）
+            picker = bar.gameObject.AddComponent<ColorPickerUI>();
+            picker.svSquare = UIFactory.CreateRawImage("ColorSquare", bar.transform);
+            UIFactory.PlaceTopLeft(picker.svSquare.rectTransform, 24, 30, 140, 140);
+            picker.svMarker = CreateMarker("ColorSquareMarker", picker.svSquare.transform, new Vector2(14, 14));
+            picker.hueBar = UIFactory.CreateRawImage("HueBar", bar.transform);
+            UIFactory.PlaceTopLeft(picker.hueBar.rectTransform, 172, 30, 28, 140);
+            picker.hueMarker = CreateMarker("HueBarMarker", picker.hueBar.transform, new Vector2(0, 6));
+
+            // よく使う色（2段 × 10色）
             palette = bar.gameObject.AddComponent<ColorPaletteUI>();
             var colors = ColorPaletteUI.DefaultColors;
             var swatches = new Button[colors.Length];
@@ -247,17 +254,15 @@ namespace Makeup.EditorTools
                 var b = UIFactory.CreateButton("Swatch" + i, bar.transform, "");
                 ((Image)b.targetGraphic).color = colors[i];
                 var cb = b.colors; cb.highlightedColor = Color.white; cb.normalColor = Color.white; b.colors = cb;
-                UIFactory.PlaceTopLeft((RectTransform)b.transform, 24 + (i % 10) * 48, 30 + (i / 10) * 60, 42, 52);
+                UIFactory.PlaceTopLeft((RectTransform)b.transform, 214 + (i % 10) * 29, 30 + (i / 10) * 72, 26, 68);
                 swatches[i] = b;
             }
             palette.swatches = swatches;
-            var palLabel = UIFactory.CreateText("PaletteLabel", bar.transform, "色", 18, TextAnchor.MiddleLeft);
-            UIFactory.PlaceTopLeft(palLabel.rectTransform, 24, 2, 100, 26);
 
             var prevLabel = UIFactory.CreateText("CurrentLabel", bar.transform, "今の色", 18);
             UIFactory.PlaceTopLeft(prevLabel.rectTransform, 520, 2, 100, 26);
             palette.currentColor = UIFactory.CreatePanel("CurrentColor", bar.transform, Color.white);
-            UIFactory.PlaceTopLeft(palette.currentColor.rectTransform, 520, 30, 100, 112);
+            UIFactory.PlaceTopLeft(palette.currentColor.rectTransform, 520, 30, 100, 140);
             palette.currentColor.raycastTarget = false;
 
             // スライダー
@@ -270,6 +275,21 @@ namespace Makeup.EditorTools
             submit = UIFactory.CreateButton("SubmitButton", bar.transform, "審査へ送る", 32);
             ((Image)submit.targetGraphic).color = new Color(0.25f, 0.55f, 0.35f, 1f);
             UIFactory.Place((RectTransform)submit.transform, new Vector2(1, 0), new Vector2(1, 1), new Vector2(-330, 30), new Vector2(-30, -30));
+        }
+
+        /// <summary>カラーピッカーの今の位置を示す印（白い枠の四角）。size の 0 は親いっぱい</summary>
+        static RectTransform CreateMarker(string name, Transform parent, Vector2 size)
+        {
+            var outer = UIFactory.CreatePanel(name, parent, Color.white);
+            outer.raycastTarget = false;
+            var rt = outer.rectTransform;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = size;
+            var inner = UIFactory.CreatePanel("Inner", rt, Color.black);
+            inner.raycastTarget = false;
+            UIFactory.Place(inner.rectTransform, Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
+            inner.color = new Color(0, 0, 0, 0.6f);
+            return rt;
         }
 
         static Slider SliderRow(Transform parent, string label, int row, out Text value)

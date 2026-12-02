@@ -28,12 +28,15 @@ namespace Makeup
             browThickness = 0.015f,
         };
 
-        /// <summary>パスポート写真（お手本）：日焼けした肌・黒髪・太い眉・赤い唇</summary>
+        /// <summary>
+        /// パスポート写真（お手本）：日焼けした肌・太い眉・赤い唇。
+        /// 髪の色はメイクでは変えられないので、客と同じにする（判定にも入れない）。
+        /// </summary>
         public static FaceLook Passport => new FaceLook
         {
             background = new Color(0.80f, 0.84f, 0.88f),
             skin = new Color(0.80f, 0.60f, 0.46f),
-            hair = new Color(0.08f, 0.07f, 0.07f),
+            hair = new Color(0.45f, 0.30f, 0.18f),
             brow = new Color(0.10f, 0.08f, 0.07f),
             iris = new Color(0.10f, 0.07f, 0.06f),
             lip = new Color(0.72f, 0.24f, 0.26f),
