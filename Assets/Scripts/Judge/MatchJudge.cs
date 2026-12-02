@@ -13,8 +13,11 @@ namespace Makeup
         [Tooltip("合格ライン（総合一致度がこれ以上で合格）")]
         [Range(0, 100)] public float passThreshold = 80f;
 
+        [Tooltip("部位の最低ライン。1つでもこれを下回ると、総合が合格ラインを超えていても怪しまれて不合格")]
+        [Range(0, 100)] public float minRegionScore = 60f;
+
         [Tooltip("色の差 ΔE がこの値以上だと一致度 0%。小さくするほど判定が厳しくなる")]
-        public float zeroScoreDeltaE = 50f;
+        public float zeroScoreDeltaE = 35f;
 
         public RegionMaskSet masks = new RegionMaskSet();
     }
@@ -48,7 +51,7 @@ namespace Makeup
             LabColor[] faceLab = ToLab(TextureUtil.Downscale(face, faceW, faceH, size, size));
             LabColor[] passLab = ToLab(TextureUtil.Downscale(passport, passW, passH, size, size));
 
-            var result = new JudgeResult { passThreshold = settings.passThreshold };
+            var result = new JudgeResult { passThreshold = settings.passThreshold, minRegionScore = settings.minRegionScore };
             var entries = settings.masks.entries;
             float weightedSum = 0f, weightTotal = 0f;
 

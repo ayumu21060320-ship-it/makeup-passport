@@ -1,6 +1,7 @@
 # メイクで入国審査ゲーム — このリポジトリで作業する Claude へ（毎回最初に読む）
 
 偽造パスポートの顔写真に似せるように、客にメイク・特殊メイクをして入国審査を突破させるゲーム。
+プレイヤーは裏の化粧師で、違法入国したい人からの依頼を受けて化粧をする。
 **お絵かきではなく化粧**：最初から顔（目・眉・鼻・口・肌）が描いてある 3D の顔に、上から化粧を重ねる。
 Unity（C#）で**1人で制作している**。ゲームの核は「とにかく頑張って似せる」こと。メイク画面は Photoshop のような自由な編集操作にする。
 
@@ -27,6 +28,8 @@ Unity 6000.4.0f1。決めた後は**版を上げない**（上げるときは本
 - `Face3D/` … 3D の顔。`FaceModel`（塗る顔のモデルと素顔・お手本のテクスチャ）、`PlaceholderHead`（モデルが無いときの仮の頭）、
   `PhotoBooth`（審査の写真を撮る）、`PlaceholderFaceAreas`（仮の頭の、化粧品ごとの塗れる場所とカメラが寄る先）
 - `Judge/` … 一致度判定。`MatchJudge`（64x64 に縮小し Lab 色空間で部位ごとに比べる）、`RegionMaskSet`（部位マスク）
+- `Game/` … ゲームの流れ。`ClientRequest`（依頼人1人：素顔とお手本の違い・報酬）、`GameProgress`（所持金など、依頼をまたいで残るもの）。
+  依頼の画面は `UI/RequestUI`
 - `Passport/` … パスポートの中身（`PassportData`。架空の国・架空の人・機械読み取りの2行）。見た目は `UI/PassportCardUI`
 - `Inspection/` … 「審査へ送る」のあとの演出（`InspectionSequence`）。水で化粧が流れる処理は `Core/MakeupWash`。
   審査の場所は `Assets/Editor/InspectionAreaBuilder.cs` が組み立てる

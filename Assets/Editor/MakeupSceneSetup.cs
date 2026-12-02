@@ -59,6 +59,7 @@ namespace Makeup.EditorTools
             root.toolbar = BuildToolbar(editUI);
             BuildRightPanel(editUI, out root.passportView, out root.passportCard, out root.layerPanel);
             BuildBottomBar(editUI, out root.shadePalette, out root.brushSettingsUI, out root.submitButton);
+            root.requestUI = BuildRequestPanel(canvas);
             root.judgeResult = BuildJudgeResult(canvas);
 
             // 審査の場面（歩く・見比べる・スタンプ／水をかける）
@@ -247,6 +248,8 @@ namespace Makeup.EditorTools
 
             ui.timerText = UIFactory.CreateText("Timer", bar.transform, "残り 05:00", 30, TextAnchor.MiddleRight);
             UIFactory.Place(ui.timerText.rectTransform, new Vector2(1, 0), Vector2.one, new Vector2(-300, 0), new Vector2(-24, 0));
+            ui.moneyText = UIFactory.CreateText("Money", bar.transform, "所持金 ¥0", 26, TextAnchor.MiddleRight);
+            UIFactory.Place(ui.moneyText.rectTransform, new Vector2(1, 0), Vector2.one, new Vector2(-640, 0), new Vector2(-320, 0));
             return ui;
         }
 
@@ -412,6 +415,54 @@ namespace Makeup.EditorTools
         }
 
         // ---------------- 判定結果の窓 ----------------
+
+        // ---------------- 依頼が来たときの画面 ----------------
+
+        static RequestUI BuildRequestPanel(RectTransform canvas)
+        {
+            var holder = UIFactory.CreateRect("Request", canvas);
+            UIFactory.Stretch(holder);
+            var ui = holder.gameObject.AddComponent<RequestUI>();
+
+            // 後ろを暗くして、メイク画面を押せなくする
+            var dim = UIFactory.CreatePanel("Panel", holder, new Color(0, 0, 0, 0.75f));
+            UIFactory.Stretch(dim.rectTransform);
+            ui.panel = dim.gameObject;
+
+            var box = UIFactory.CreatePanel("Box", dim.transform, UIFactory.PanelColor);
+            box.rectTransform.anchorMin = box.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            box.rectTransform.sizeDelta = new Vector2(1240, 680);
+
+            var title = UIFactory.CreateText("Title", box.transform, "依頼が来た", 44);
+            UIFactory.PlaceTopLeft(title.rectTransform, 0, 20, 1240, 60);
+            var sub = UIFactory.CreateText("Sub", box.transform, "この偽造パスポートの写真に似せてほしい、という依頼だ", 22);
+            sub.color = new Color(0.8f, 0.8f, 0.85f);
+            UIFactory.PlaceTopLeft(sub.rectTransform, 0, 82, 1240, 30);
+
+            // 左：依頼人が持ってきたパスポート
+            var cardArea = UIFactory.CreateRect("CardArea", box.transform);
+            UIFactory.PlaceTopLeft(cardArea, 30, 130, 620, 440);
+            ui.passportCard = PassportCardUI.Create(cardArea, 600, 423);
+
+            // 右：ひとこと・報酬・時間・難しさ
+            ui.messageText = UIFactory.CreateText("Message", box.transform, "", 28, TextAnchor.UpperLeft);
+            UIFactory.PlaceTopLeft(ui.messageText.rectTransform, 690, 140, 520, 120);
+            ui.messageText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            ui.detailText = UIFactory.CreateText("Detail", box.transform, "", 30, TextAnchor.UpperLeft);
+            UIFactory.PlaceTopLeft(ui.detailText.rectTransform, 690, 280, 520, 160);
+            ui.progressText = UIFactory.CreateText("Progress", box.transform, "", 20, TextAnchor.MiddleLeft);
+            ui.progressText.color = new Color(0.8f, 0.8f, 0.85f);
+            UIFactory.PlaceTopLeft(ui.progressText.rectTransform, 30, 610, 700, 40);
+
+            ui.acceptButton = UIFactory.CreateButton("Accept", box.transform, "引き受ける", 30);
+            ((Image)ui.acceptButton.targetGraphic).color = new Color(0.25f, 0.55f, 0.35f, 1f);
+            UIFactory.PlaceTopLeft((RectTransform)ui.acceptButton.transform, 690, 470, 300, 90);
+            ui.refuseButton = UIFactory.CreateButton("Refuse", box.transform, "断る", 26);
+            UIFactory.PlaceTopLeft((RectTransform)ui.refuseButton.transform, 1010, 470, 200, 90);
+
+            dim.gameObject.SetActive(false);
+            return ui;
+        }
 
         static JudgeResultUI BuildJudgeResult(RectTransform canvas)
         {
