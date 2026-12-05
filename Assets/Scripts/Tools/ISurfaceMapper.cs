@@ -25,4 +25,19 @@ namespace Makeup
         /// <summary>viewPos（画面側の座標）が塗れる面に当たれば true</summary>
         bool TryMap(Vector2 viewPos, out SurfaceHit hit);
     }
+
+    /// <summary>
+    /// 3D の顔に線を飛ばす（テープのように、顔の表面の 3D の位置が要る道具用）。ModelPaintView が持つ
+    /// </summary>
+    public interface ISurfaceRaycaster
+    {
+        /// <summary>viewPos から顔に線を飛ばし、当たった所（ワールド座標）</summary>
+        bool TryRaycast(Vector2 viewPos, out RaycastHit hit);
+
+        /// <summary>viewPos を通る、カメラからの線</summary>
+        Ray ViewRay(Vector2 viewPos);
+
+        /// <summary>カメラの向いている方向</summary>
+        Vector3 CameraForward { get; }
+    }
 }

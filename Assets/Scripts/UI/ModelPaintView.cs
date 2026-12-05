@@ -16,7 +16,7 @@ namespace Makeup
     /// この部品は、顔を表示する RawImage と同じ GameObject に付ける。
     /// </summary>
     [RequireComponent(typeof(RawImage))]
-    public class ModelPaintView : MonoBehaviour, ISurfaceMapper,
+    public class ModelPaintView : MonoBehaviour, ISurfaceMapper, ISurfaceRaycaster,
         IPointerDownHandler, IDragHandler, IPointerUpHandler, IPointerMoveHandler, IPointerExitHandler
     {
         [Tooltip("顔を映すカメラ")]
@@ -164,6 +164,21 @@ namespace Makeup
 
         // ---------------- 画面の位置 → テクスチャの位置 ----------------
 
+        public Ray ViewRay(Vector2 viewPos)
+            => viewCamera.ViewportPointToRay(new Vector3(viewPos.x / viewTexture.width, viewPos.y / viewTexture.height, 0f));
+
+        public Vector3 CameraForward => viewCamera.transform.forward;
+
+        public bool TryRaycast(Vector2 viewPos, out RaycastHit hit)
+        {
+            if (needPhysicsSync)
+            {
+                Physics.SyncTransforms();
+                needPhysicsSync = false;
+            }
+            return model.Collider.Raycast(ViewRay(viewPos), out hit, 100f);
+        }
+
         public bool TryMap(Vector2 viewPos, out SurfaceHit hit)
         {
             hit = default;
@@ -214,7 +229,8 @@ namespace Makeup
         {
             if (brushCursor == null || document == null) return;
             SurfaceHit hit = default;
-            bool show = tools.Current != ToolType.Eyedropper && TryMap(viewPos, out hit);
+            bool brushLike = tools.Current == ToolType.Brush || tools.Current == ToolType.Eraser; // テープやスポイトでは輪を出さない
+            bool show = brushLike && TryMap(viewPos, out hit);
             brushCursor.gameObject.SetActive(show);
             if (!show) return;
 

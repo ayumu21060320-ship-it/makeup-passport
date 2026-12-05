@@ -62,10 +62,17 @@ namespace Makeup
         public Material PaintMaterial { get; private set; }
         public Quaternion FrontRotation { get; private set; } // 正面を向いているときの回転
 
-        // マウスが当たった三角形を調べるための、メッシュのデータの控え
-        public Vector3[] Vertices { get; private set; }
+        // マウスが当たった三角形を調べるための、メッシュのデータの控え（Vertices はテープで動いたあとの位置）
+        public Vector3[] Vertices => Deformer != null ? Deformer.Vertices : baseVertices;
         public Vector2[] UVs { get; private set; }
         public int[] Triangles { get; private set; }
+        Vector3[] baseVertices;
+
+        /// <summary>テープで顔の形を変える部品</summary>
+        public FaceDeformer Deformer { get; private set; }
+
+        /// <summary>顔のメッシュの Transform（テープの位置はこの座標で持つ）</summary>
+        public Transform MeshTransform => faceRenderer.transform;
 
         /// <summary>顔の真ん中の表面にある点（前 = 顔の正面）。審査の演出のカメラに使う</summary>
         public Transform FacePoint { get; private set; }
@@ -102,14 +109,24 @@ namespace Makeup
             Mesh mesh;
             if (faceRenderer is SkinnedMeshRenderer skinned)
             {
-                // 骨で動くモデルは、今のポーズの形を写し取って当たり判定に使う
-                mesh = new Mesh { name = "FaceCollider" };
+                // 骨で動くモデルは、今のポーズの形を写し取り、骨で動かない普通のメッシュに置き換える。
+                // テープで頂点を動かすため（骨で動くメッシュのままだと、動かした頂点が骨の計算で上書きされる）。
+                // 顔のモデルは歩くときも腕や足を動かさない（全身ごと動かす）ので、これで困らない
+                mesh = new Mesh { name = "FaceMesh" };
                 skinned.BakeMesh(mesh);
+                var materials = skinned.sharedMaterials;
+                var go = skinned.gameObject;
+                DestroyImmediate(skinned);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterials = materials;
+                faceRenderer = mr;
             }
             else
             {
                 var filter = faceRenderer.GetComponent<MeshFilter>();
                 if (filter.sharedMesh == null) filter.sharedMesh = PlaceholderHead.CreateMesh();
+                else filter.sharedMesh = Instantiate(filter.sharedMesh); // 元のメッシュのファイルを書き換えないように複製する
                 mesh = filter.sharedMesh;
             }
 
@@ -117,9 +134,10 @@ namespace Makeup
             if (Collider == null) Collider = faceRenderer.gameObject.AddComponent<MeshCollider>();
             Collider.sharedMesh = mesh;
 
-            Vertices = mesh.vertices;
+            baseVertices = mesh.vertices;
             UVs = mesh.uv;
             Triangles = mesh.triangles;
+            Deformer = new FaceDeformer(mesh);
 
             // 材質は、このモデル専用の複製を使う（元の材質のファイルを書き換えないように）
             PaintMaterial = faceRenderer.materials[materialIndex];
@@ -183,6 +201,14 @@ namespace Makeup
             transform.rotation = Quaternion.AngleAxis(yaw, Vector3.up) * transform.rotation;
             transform.localScale = originalScale * (editHeadHeight / Mathf.Max(0.0001f, headHeight));
             transform.position += -transform.TransformPoint(headLocal);
+        }
+
+        /// <summary>テープで形が変わったあと、マウスの当たり判定の形を作り直す</summary>
+        public void RefreshCollider()
+        {
+            if (Collider == null || Deformer == null) return;
+            Collider.sharedMesh = null;
+            Collider.sharedMesh = Deformer.Mesh;
         }
 
         /// <summary>UV が楕円の中にある頂点の、ワールド座標での平均</summary>

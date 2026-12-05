@@ -98,6 +98,15 @@ namespace Makeup
             Kit = new MakeupKit(cosmetics, Document, Brush, Tools);
             Tools.ColorPickHandler = Kit.PickNearest; // スポイトは、今の化粧品の中で一番近い色番を選ぶ
 
+            // テープ（顔の形を変える）。アイテープを選んだら目元に寄る
+            Tools.Register(ToolType.LiftTape, new TapeTool(TapeTool.Kind.Lift, Document, faceModel, paintView, paintView));
+            Tools.Register(ToolType.EyeTape, new TapeTool(TapeTool.Kind.Eye, Document, faceModel, paintView, paintView));
+            Tools.ToolChanged += t =>
+            {
+                if (t == ToolType.EyeTape) paintView.FocusOn(PaintArea.EyeLine);
+                else if (t == ToolType.LiftTape) paintView.FocusOn(PaintArea.Skin);
+            };
+
             // 画面部品に渡す
             paintView.Bind(Document, Tools, Brush, faceModel);
             toolbar.Bind(Tools, Kit);

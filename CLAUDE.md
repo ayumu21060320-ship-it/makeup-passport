@@ -29,7 +29,8 @@ Unity 6000.4.0f1。決めた後は**版を上げない**（上げるときは本
   `Cosmetics/` に化粧品（`CosmeticCatalog` が化粧品と色番の一覧、`MakeupKit` が今の化粧品・色・混ぜ具合）
 - `Face3D/` … 3D の顔。`FaceModel`（塗る顔のモデルと素顔・お手本のテクスチャ）、`PlaceholderHead`（モデルが無いときの仮の頭）、
   `PhotoBooth`（審査の写真を撮る）、`PlaceholderFaceAreas`（仮の頭の、化粧品ごとの塗れる場所とカメラが寄る先）、
-  `MakeHumanFaceLayout`（MakeHuman の肌テクスチャの中の顔の部位の位置）。モデルは `Assets/Models/<名前>/`
+  `MakeHumanFaceLayout`（MakeHuman の肌テクスチャの中の顔の部位の位置）、`FaceDeformer`（テープで顔の形を変える）。
+  モデルは `Assets/Models/<名前>/`。テープの道具は `Tools/TapeTool`
 - `Judge/` … 一致度判定。`MatchJudge`（64x64 に縮小し Lab 色空間で部位ごとに比べる）、`RegionMaskSet`（部位マスク）
 - `Game/` … ゲームの流れ。`ClientRequest`（依頼人1人：素顔とお手本の違い・報酬）、`GameProgress`（所持金など、依頼をまたいで残るもの）。
   依頼の画面は `UI/RequestUI`

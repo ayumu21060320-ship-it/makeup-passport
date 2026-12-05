@@ -26,5 +26,7 @@ namespace Makeup
         Blur,       // ぼかし（フェーズ2）
         Liquify,    // ゆがみ（フェーズ2）
         Stamp,      // スタンプ（フェーズ2）
+        LiftTape,   // リフトアップテープ（フェイスラインを引き上げる）
+        EyeTape,    // アイテープ（目じりを引っぱる）
     }
 }
