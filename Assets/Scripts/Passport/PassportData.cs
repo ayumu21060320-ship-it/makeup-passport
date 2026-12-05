@@ -36,14 +36,20 @@ namespace Makeup
         {
             ("HANA", "はな"), ("MIO", "澪"), ("RINA", "里奈"), ("YUKI", "由紀"), ("SAYA", "紗矢"), ("NANAMI", "七海"),
         };
+        static readonly (string, string)[] GivenNamesM =
+        {
+            ("SHOTA", "翔太"), ("RYO", "涼"), ("KENJI", "健二"), ("DAIKI", "大輝"), ("YUTO", "悠斗"), ("HARUKI", "春樹"),
+        };
         static readonly string[] Domiciles = { "ARCA", "LUMEN", "VESTA", "NOVARA", "SOLIS" };
 
-        /// <summary>ランダムな架空の人のパスポート（seed が同じなら同じ人）</summary>
-        public static PassportData CreateRandom(int seed)
+        /// <summary>ランダムな架空の人のパスポート（seed が同じなら同じ人）。sex は "F" か "M"</summary>
+        public static PassportData CreateRandom(int seed, string sex = "F")
         {
             var rng = new Random(seed);
+            bool male = sex == "M";
             var (sur, surJa) = Surnames[rng.Next(Surnames.Length)];
-            var (giv, givJa) = GivenNamesF[rng.Next(GivenNamesF.Length)];
+            var givenList = male ? GivenNamesM : GivenNamesF;
+            var (giv, givJa) = givenList[rng.Next(givenList.Length)];
             var birth = new DateTime(1980, 1, 1).AddDays(rng.Next(0, 365 * 22));
             var issue = new DateTime(2022, 1, 1).AddDays(rng.Next(0, 365 * 4));
             return new PassportData
@@ -52,7 +58,7 @@ namespace Makeup
                 surname = sur,
                 givenName = giv,
                 signature = surJa + " " + givJa,
-                sex = "F",
+                sex = male ? "M" : "F",
                 domicile = Domiciles[rng.Next(Domiciles.Length)],
                 birth = birth,
                 issue = issue,

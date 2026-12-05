@@ -81,12 +81,23 @@ namespace Makeup
             SetActive(editUI, false);
             cutsceneCamera.enabled = true;
 
-            var head = face.transform;
-            Vector3 headSize = head.localScale;
-            head.SetParent(headAnchor, false);
-            head.localPosition = Vector3.zero;
-            head.localRotation = Quaternion.Euler(0f, 180f, 0f); // 顔（-Z 向き）を進む方向（+Z）に向ける
-            head.localScale = headSize * headScale;
+            if (face.IsPlaceholder)
+            {
+                // 仮の頭：化粧した頭を、客の仮の体の首の上に付ける
+                var head = face.transform;
+                Vector3 headSize = head.localScale;
+                head.SetParent(headAnchor, false);
+                head.localPosition = Vector3.zero;
+                head.localRotation = Quaternion.Euler(0f, 180f, 0f); // 顔（-Z 向き）を進む方向（+Z）に向ける
+                head.localScale = headSize * headScale;
+            }
+            else
+            {
+                // 本物のモデル：全身（服・髪付き）をそのまま客にする。仮の体は隠し、カメラは顔の真ん中の点を見る
+                var body = customer.Find("Body");
+                if (body != null) body.gameObject.SetActive(false);
+                headAnchor = face.AttachForCutscene(customer);
+            }
 
             customer.position = startPoint.position;
             customer.rotation = startPoint.rotation;
@@ -127,7 +138,7 @@ namespace Makeup
                 if (waterSplash != null) waterSplash.Play();
                 yield return new WaitForSeconds(0.35f); // 水が顔に届くまで
 
-                var wash = new MakeupWash(document.Stack);
+                var wash = new MakeupWash(document.Stack, face.DownInDocument); // 顔の上から下へ流れる
                 ShotFaceCloseUp();
                 captionText.text = "化粧が流れ落ちていく……";
                 SetActive(captionPanel, true);

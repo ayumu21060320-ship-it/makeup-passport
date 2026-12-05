@@ -15,11 +15,15 @@ namespace Makeup
     /// 髪・目の色は変えない（化粧ではどうにもならないので）。
     /// 違いが多いほど難しく、報酬が高い。
     /// どの違いも見て分かる大きさにし、素顔のままでは審査に通らないことを判定で確かめてから出す。
+    ///
+    /// 本物のモデル（MakeHuman）のときは CreateForModel を使う。依頼人の素顔はモデルの肌そのままで、
+    /// お手本は「その肌に、手持ちの化粧品で化粧をした顔」をコードで作る（ファンデ・眉・口紅・チーク）。
+    /// なので、同じ化粧品で同じように塗れば必ず再現できる。
     /// </summary>
     public class ClientRequest
     {
         /// <summary>お手本と素顔の違いの種類</summary>
-        public enum Difference { Skin, BrowColor, BrowThickness, Lips }
+        public enum Difference { Skin, BrowColor, BrowThickness, Lips, Cheeks }
 
         public int seed;
         public PassportData passport;                 // 偽造パスポートの中身
@@ -29,6 +33,7 @@ namespace Makeup
         public int reward;                            // 報酬（円）
         public float timeLimitSeconds;
         public string message;                        // 依頼人のひとこと
+        public Color[] targetPixels;                  // 本物のモデル用：お手本の顔（塗る範囲の画像）
 
         /// <summary>難しさ（1〜4。違いの数）</summary>
         public int Difficulty => differences.Count;
@@ -49,7 +54,14 @@ namespace Makeup
         };
         static readonly Color[] IrisColors = { new Color(0.10f, 0.07f, 0.06f), new Color(0.30f, 0.20f, 0.12f) };
 
-        public static ClientRequest Create(int seed)
+        public static ClientRequest Create(int seed, string sex = "F")
+        {
+            var request = CreatePlaceholder(seed);
+            request.passport = PassportData.CreateRandom(seed, sex);
+            return request;
+        }
+
+        static ClientRequest CreatePlaceholder(int seed)
         {
             var rng = new System.Random(seed);
             int count = 1 + rng.Next(4); // 違いの数（難しさ）は先に決めて、作り直しても変えない
@@ -163,7 +175,101 @@ namespace Makeup
                 case Difference.Skin: return "肌の色";
                 case Difference.BrowColor: return "眉の色";
                 case Difference.BrowThickness: return "眉の太さ";
+                case Difference.Cheeks: return "ほほの色";
                 default: return "唇の色";
+            }
+        }
+
+        // ---------------- 本物のモデル用 ----------------
+
+        /// <summary>
+        /// 本物のモデル用の依頼。basePixels はモデルの肌の塗る範囲（w x h）、areaMask は化粧品の塗れる場所の印、
+        /// regions は審査で比べる部位。お手本は「素顔に、手持ちの化粧品の色で化粧をした顔」をコードで作る
+        /// </summary>
+        public static ClientRequest CreateForModel(int seed, string sex, Color[] basePixels, int w, int h,
+                                                   Func<PaintArea, float[]> areaMask, List<MatchJudge.RegionMask> regions)
+        {
+            var rng = new System.Random(seed);
+            int count = 1 + rng.Next(4); // 違いの数（難しさ）は先に決めて、作り直しても変えない
+            var cosmetics = CosmeticCatalog.CreateDefault();
+            var judge = new MatchJudge(new JudgeSettings());
+            var masks = new Dictionary<PaintArea, float[]>();
+            float[] Mask(PaintArea a)
+            {
+                if (!masks.TryGetValue(a, out float[] m)) masks[a] = m = areaMask(a);
+                return m;
+            }
+
+            ClientRequest request = null;
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                var all = new List<Difference> { Difference.Skin, Difference.BrowColor, Difference.Lips, Difference.Cheeks };
+                Shuffle(all, rng);
+                var chosen = all.GetRange(0, count);
+                chosen.Sort();
+
+                var target = (Color[])basePixels.Clone();
+                foreach (var d in chosen)
+                {
+                    switch (d)
+                    {
+                        case Difference.Skin:
+                        {
+                            var shades = Find(cosmetics, "ファンデーション").shades;
+                            Color c = Color.Lerp(shades[rng.Next(shades.Count)].color, shades[rng.Next(shades.Count)].color, (float)rng.NextDouble());
+                            Apply(target, Mask(PaintArea.Skin), c, 0.75f);
+                            break;
+                        }
+                        case Difference.Cheeks:
+                        {
+                            var shades = Find(cosmetics, "チーク").shades;
+                            Apply(target, Mask(PaintArea.Cheeks), shades[rng.Next(shades.Count)].color, 0.5f);
+                            break;
+                        }
+                        case Difference.BrowColor:
+                        {
+                            var shades = Find(cosmetics, "アイブロウ").shades;
+                            Apply(target, Mask(PaintArea.Brows), shades[rng.Next(3)].color, 0.75f); // 黒・こげ茶・茶のどれか（濃く描いた眉）
+                            break;
+                        }
+                        case Difference.Lips:
+                        {
+                            var shades = Find(cosmetics, "口紅").shades;
+                            Apply(target, Mask(PaintArea.Lips), shades[rng.Next(shades.Count)].color, 0.85f);
+                            break;
+                        }
+                    }
+                }
+
+                request = new ClientRequest
+                {
+                    seed = seed,
+                    passport = PassportData.CreateRandom(seed, sex),
+                    differences = chosen,
+                    targetPixels = target,
+                    reward = 30000 + 20000 * count + rng.Next(0, 10) * 1000,
+                    timeLimitSeconds = 300f,
+                    message = Messages[rng.Next(Messages.Length)],
+                };
+
+                // 素顔のままで合格しそうなら作り直す（合格ラインより 8% 低くても「しそう」とみなす）
+                var result = judge.EvaluateTexture(basePixels, target, w, h, regions);
+                var worst = result.WorstRegion;
+                bool regionsOk = worst == null || worst.Value.score >= result.minRegionScore;
+                if (!(regionsOk && result.totalScore >= result.passThreshold - 8f)) break;
+            }
+            return request;
+        }
+
+        /// <summary>化粧を1つ塗る：色 c を、場所の印 mask（null なら全部）× 濃さ alpha で重ねる</summary>
+        public static void Apply(Color[] pixels, float[] mask, Color c, float alpha)
+        {
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                float a = alpha * (mask == null ? 1f : mask[i]);
+                if (a <= 0f) continue;
+                Color p = pixels[i];
+                pixels[i] = new Color(p.r + (c.r - p.r) * a, p.g + (c.g - p.g) * a, p.b + (c.b - p.b) * a, 1f);
             }
         }
 

@@ -45,6 +45,59 @@ namespace Makeup
                 maskWeights[i] = RegionMaskSet.BuildWeights(entries[i], size);
         }
 
+        /// <summary>部位1つ分の印（比べる画像と同じ大きさ。1 = その部位）と重み</summary>
+        public struct RegionMask
+        {
+            public FaceRegion region;
+            public float weight;
+            public float[] mask;
+        }
+
+        /// <summary>
+        /// テクスチャどうしで比べる（本物のモデル用）。face と target は同じ大きさ（w x h）の、塗る範囲の画像。
+        /// 部位の印も同じ大きさ。比べる前に 1/step に縮小する（細かいむらを無視するため）。
+        /// 光や影が入らないので、違いは「顔の色（化粧）」だけになる
+        /// </summary>
+        public JudgeResult EvaluateTexture(Color[] face, Color[] target, int w, int h, System.Collections.Generic.List<RegionMask> regions, int step = 6)
+        {
+            int sw = Mathf.Max(1, w / step), sh = Mathf.Max(1, h / step);
+            LabColor[] faceLab = ToLab(TextureUtil.Downscale(face, w, h, sw, sh));
+            LabColor[] targetLab = ToLab(TextureUtil.Downscale(target, w, h, sw, sh));
+
+            var result = new JudgeResult { passThreshold = settings.passThreshold, minRegionScore = settings.minRegionScore };
+            float weightedSum = 0f, weightTotal = 0f;
+            foreach (var rm in regions)
+            {
+                float[] mask = DownscaleMask(rm.mask, w, h, sw, sh);
+                float diffSum = 0f, maskSum = 0f;
+                for (int i = 0; i < mask.Length; i++)
+                {
+                    if (mask[i] <= 0f) continue;
+                    diffSum += LabColor.DeltaE(faceLab[i], targetLab[i]) * mask[i];
+                    maskSum += mask[i];
+                }
+                if (maskSum <= 0f) continue;
+                float avg = diffSum / maskSum;
+                float score = Mathf.Clamp01(1f - avg / settings.zeroScoreDeltaE) * 100f;
+                float wgt = Mathf.Max(0f, rm.weight);
+                result.regions.Add(new RegionScore { region = rm.region, score = score, averageDeltaE = avg, weight = wgt });
+                weightedSum += score * wgt;
+                weightTotal += wgt;
+            }
+            result.totalScore = weightTotal > 0f ? weightedSum / weightTotal : 0f;
+            return result;
+        }
+
+        static float[] DownscaleMask(float[] mask, int w, int h, int sw, int sh)
+        {
+            var px = new Color[mask.Length];
+            for (int i = 0; i < mask.Length; i++) px[i] = new Color(mask[i], 0f, 0f, 1f);
+            Color[] small = TextureUtil.Downscale(px, w, h, sw, sh);
+            var result = new float[small.Length];
+            for (int i = 0; i < small.Length; i++) result[i] = small[i].r;
+            return result;
+        }
+
         public JudgeResult Evaluate(Color[] face, int faceW, int faceH, Color[] passport, int passW, int passH)
         {
             int size = settings.compareSize;

@@ -107,6 +107,10 @@ namespace Makeup.EditorTools
 
         static FaceModel CreateFaceModel()
         {
+            // Assets/Models に MakeHuman のモデルがあればそれを使う。無ければ仮の頭
+            var real = CreateMakeHumanFaceModel();
+            if (real != null) return real;
+
             var go = new GameObject("FaceModel");
             go.transform.localScale = PlaceholderHead.DefaultScale; // 仮の頭の形（縦長・奥行き少なめ）
             go.AddComponent<MeshFilter>(); // メッシュは再生したときに仮の頭を作って入れる
@@ -115,6 +119,39 @@ namespace Makeup.EditorTools
             var model = go.AddComponent<FaceModel>();
             model.faceRenderer = renderer;
             return model;
+        }
+
+        /// <summary>
+        /// Assets/Models の中の MakeHuman のモデル（FBX）を置いて、化粧をする顔にする。
+        /// 体のメッシュは「ファイル名 + Mesh」という名前（MakeHuman の書き出しの決まり）。肌の画像はその材質の画像。
+        /// 見つからなければ null（仮の頭を使う）
+        /// </summary>
+        static FaceModel CreateMakeHumanFaceModel()
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:Model", new[] { "Assets/Models" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (asset == null) continue;
+                string bodyName = asset.name + "Mesh";
+                SkinnedMeshRenderer body = null;
+                foreach (var r in asset.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    if (r.name == bodyName) body = r;
+                if (body == null || !(body.sharedMaterial != null && body.sharedMaterial.mainTexture is Texture2D)) continue;
+
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+                go.name = "FaceModel";
+                var model = go.AddComponent<FaceModel>();
+                foreach (var r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    if (r.name == bodyName) model.faceRenderer = r;
+                model.faceTexture = (Texture2D)model.faceRenderer.sharedMaterial.mainTexture;
+                // 肌の画像の名前から性別を決める（MakeHuman の肌は male / female が名前に入っている）
+                string tex = model.faceTexture.name.ToLowerInvariant();
+                model.sex = tex.Contains("female") ? "F" : tex.Contains("male") ? "M" : "F";
+                Debug.Log($"[Makeup] 顔のモデルに {path} を使います（肌の画像 {model.faceTexture.name}、性別 {model.sex}）");
+                return model;
+            }
+            return null;
         }
 
         /// <summary>顔の材質（Unity に最初から入っているシェーダーを使う。テカりは控えめ）</summary>

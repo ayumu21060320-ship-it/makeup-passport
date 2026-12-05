@@ -12,10 +12,12 @@ Unity 6000.4.0f1。決めた後は**版を上げない**（上げるときは本
 
 ## 技術の決まり
 - 顔は 3D、UI は uGUI（Canvas + RawImage）。**自作のシェーダーは使わない**（Unity に最初から入っている Standard を使う）
-- 塗る先は顔のテクスチャ（今は 1024x1024）。塗りは `Color[]` を直接書き換え、`LateUpdate` でまとめて `Texture2D` に反映
+- 塗る先は顔のテクスチャ。仮の頭は 1024x1024 全体、MakeHuman のモデルは肌テクスチャの頭の部分だけ（`MakeHumanFaceLayout`）。
+  塗りは `Color[]` を直接書き換え、`LateUpdate` でまとめて `Texture2D` に反映
 - 顔のテクスチャは、素顔と全レイヤーを C# で合成した1枚（レイヤーごとに材質を重ねない）
 - マウスの位置から顔に線を飛ばし（MeshCollider）、当たった所の UV に塗る。線の補間は画面の上で行う
-- 審査は、正面の PhotoCamera で顔を撮った写真どうしで比べる。お手本も同じ顔にお手本のテクスチャを貼って撮る
+- 審査：仮の頭は正面の PhotoCamera で撮った写真どうし、MakeHuman のモデルは塗る範囲の画像どうしで比べる。
+  お手本（パスポートの写真）は、同じ顔にお手本のテクスチャを貼って撮る
 - コードのコメントは日本語。本人は C# は書けるがグラフィックスの知識は浅いので、分かりやすい構成を優先
 - 1つのクラスに機能を詰め込まず、役割ごとに分ける
 
@@ -26,7 +28,8 @@ Unity 6000.4.0f1。決めた後は**版を上げない**（上げるときは本
   `ISurfaceMapper` が「画面の位置 → テクスチャの位置」の変換。
   `Cosmetics/` に化粧品（`CosmeticCatalog` が化粧品と色番の一覧、`MakeupKit` が今の化粧品・色・混ぜ具合）
 - `Face3D/` … 3D の顔。`FaceModel`（塗る顔のモデルと素顔・お手本のテクスチャ）、`PlaceholderHead`（モデルが無いときの仮の頭）、
-  `PhotoBooth`（審査の写真を撮る）、`PlaceholderFaceAreas`（仮の頭の、化粧品ごとの塗れる場所とカメラが寄る先）
+  `PhotoBooth`（審査の写真を撮る）、`PlaceholderFaceAreas`（仮の頭の、化粧品ごとの塗れる場所とカメラが寄る先）、
+  `MakeHumanFaceLayout`（MakeHuman の肌テクスチャの中の顔の部位の位置）。モデルは `Assets/Models/<名前>/`
 - `Judge/` … 一致度判定。`MatchJudge`（64x64 に縮小し Lab 色空間で部位ごとに比べる）、`RegionMaskSet`（部位マスク）
 - `Game/` … ゲームの流れ。`ClientRequest`（依頼人1人：素顔とお手本の違い・報酬）、`GameProgress`（所持金など、依頼をまたいで残るもの）。
   依頼の画面は `UI/RequestUI`

@@ -42,8 +42,10 @@ namespace Makeup
         BrushSettings brush;
         FaceModel model;
 
-        Texture2D compositeTexture; // 顔に貼る、素顔＋化粧を合成したテクスチャ
-        Color[] compositeBuffer;
+        Texture2D compositeTexture; // 顔に貼る、素顔＋化粧を合成したテクスチャ（テクスチャ全体の大きさ）
+        Color[] compositeBuffer;    // 塗る範囲（頭の部分）の合成結果
+        RectInt crop;               // テクスチャの中で塗る範囲
+        int fullSize;               // テクスチャ全体の大きさ
 
         int paintPointer = int.MinValue; // 塗っている指（2本目の指は無視する）
         bool rotating;
@@ -73,8 +75,12 @@ namespace Makeup
             image.texture = viewTexture;
             image.color = Color.white;
 
+            // 顔に貼るテクスチャは全体の大きさで作り、素顔を書いておく。化粧は塗る範囲（crop）の所だけ書き換える
+            crop = model.CropTexels;
+            fullSize = model.FullTextureSize;
             compositeBuffer = new Color[document.Width * document.Height];
-            compositeTexture = TextureUtil.CreateTexture(document.Width, document.Height, "FaceComposite");
+            Color[] full = model.GetFullBasePixels();
+            compositeTexture = TextureUtil.CreateTexture(fullSize, fullSize, full, "FaceComposite");
             model.PaintMaterial.mainTexture = compositeTexture;
             document.Stack.MarkAllDirty();
             FlushComposite();
@@ -170,8 +176,10 @@ namespace Makeup
             Ray ray = viewCamera.ViewportPointToRay(new Vector3(viewPos.x / viewTexture.width, viewPos.y / viewTexture.height, 0f));
             if (!model.Collider.Raycast(ray, out RaycastHit rh, 100f)) return false;
 
+            // テクスチャ全体の位置 → 塗る範囲（crop）の中の位置。範囲の外（頭以外）は塗らない
             Vector2 uv = rh.textureCoord;
-            hit.texel = new Vector2(uv.x * document.Width, uv.y * document.Height);
+            hit.texel = new Vector2(uv.x * fullSize - crop.x, uv.y * fullSize - crop.y);
+            if (hit.texel.x < 0f || hit.texel.y < 0f || hit.texel.x >= document.Width || hit.texel.y >= document.Height) return false;
             hit.texelsPerViewPixel = EstimateTexelsPerViewPixel(rh.triangleIndex);
             return true;
         }
@@ -192,7 +200,7 @@ namespace Makeup
             Vector3 s2 = viewCamera.WorldToScreenPoint(tf.TransformPoint(model.Vertices[i2]));
             float screenArea = Mathf.Abs((s1.x - s0.x) * (s2.y - s0.y) - (s2.x - s0.x) * (s1.y - s0.y));
 
-            Vector2 size = new Vector2(document.Width, document.Height);
+            Vector2 size = new Vector2(fullSize, fullSize);
             Vector2 t0 = Vector2.Scale(model.UVs[i0], size), t1 = Vector2.Scale(model.UVs[i1], size), t2 = Vector2.Scale(model.UVs[i2], size);
             float texArea = Mathf.Abs((t1.x - t0.x) * (t2.y - t0.y) - (t2.x - t0.x) * (t1.y - t0.y));
 
@@ -258,7 +266,7 @@ namespace Makeup
         {
             if (!document.Stack.TakeDirty(out PixelRect rect)) return;
             document.Stack.CompositeRegion(compositeBuffer, rect);
-            TextureUtil.WriteRegion(compositeTexture, compositeBuffer, rect);
+            TextureUtil.WriteRegion(compositeTexture, compositeBuffer, document.Width, rect, crop.x, crop.y);
             compositeTexture.Apply(false);
         }
 
