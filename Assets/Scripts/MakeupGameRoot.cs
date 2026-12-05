@@ -45,6 +45,7 @@ namespace Makeup
 
         Color[] passportPhoto; // お手本の写真（photoSize x photoSize）
         Texture2D passportPhotoTexture;
+        System.Collections.Generic.List<MatchJudge.RegionMask> judgeRegions; // 本物のモデル：審査で比べる部位
 
         /// <summary>今回の依頼（依頼人の素顔・お手本の顔・報酬など）</summary>
         public ClientRequest Request { get; private set; }
@@ -54,29 +55,43 @@ namespace Makeup
 
         void Start()
         {
-            // 今回の依頼人を決める（素顔とお手本の顔の違い・報酬など）
-            Request = ClientRequest.Create(GameProgress.CurrentSeed);
-            faceModel.placeholderCustomer = Request.customer;
-            faceModel.placeholderTarget = Request.target;
-
             faceModel.Setup();
-            int size = faceModel.textureSize;
+            RectInt crop = faceModel.CropTexels; // テクスチャの中で塗る範囲（仮の頭は全体、本物のモデルは頭の部分）
+            int w = crop.width, h = crop.height;
+            int seed = GameProgress.CurrentSeed;
+
+            // 化粧品ごとの塗れる場所の印（口紅なら唇だけ）。同じ場所の印は使い回す
+            var areaMasks = new System.Collections.Generic.Dictionary<PaintArea, float[]>();
+            float[] AreaMask(PaintArea area)
+            {
+                if (!areaMasks.TryGetValue(area, out float[] m)) areaMasks[area] = m = faceModel.GetAreaMask(area);
+                return m;
+            }
+
+            // 今回の依頼人を決める（素顔とお手本の顔の違い・報酬など）
+            Color[] basePixels;
+            if (faceModel.IsPlaceholder)
+            {
+                Request = ClientRequest.Create(seed, faceModel.sex);
+                faceModel.placeholderCustomer = Request.customer;
+                faceModel.placeholderTarget = Request.target;
+                basePixels = faceModel.GetBasePixels();
+            }
+            else
+            {
+                // 本物のモデル：素顔はモデルの肌そのまま。お手本は、その肌に化粧をした顔をコードで作る
+                basePixels = faceModel.GetBasePixels();
+                judgeRegions = faceModel.GetJudgeRegions();
+                Request = ClientRequest.CreateForModel(seed, faceModel.sex, basePixels, w, h, AreaMask, judgeRegions);
+            }
 
             // データを作る（塗る画像は顔のテクスチャ。レイヤーは化粧品ごとに、塗る順番で並べる）
             var cosmetics = CosmeticCatalog.CreateDefault();
             var layerNames = cosmetics.ConvertAll(c => c.name).ToArray();
-            Document = new MakeupDocument(size, size, faceModel.GetBasePixels(), undoCount, layerNames);
+            Document = new MakeupDocument(w, h, basePixels, undoCount, layerNames);
             Document.NoPaintMask = faceModel.GetNoPaintMask(); // 目の上などには化粧が乗らない
-
-            // 化粧品ごとに塗れる場所を決める（口紅なら唇だけ）。同じ場所の印は使い回す
-            var areaMasks = new System.Collections.Generic.Dictionary<PaintArea, float[]>();
             for (int i = 0; i < cosmetics.Count; i++)
-            {
-                var area = cosmetics[i].area;
-                if (!areaMasks.TryGetValue(area, out float[] mask))
-                    areaMasks[area] = mask = faceModel.GetAreaMask(area);
-                Document.Stack.Layers[i].AllowedMask = mask;
-            }
+                Document.Stack.Layers[i].AllowedMask = AreaMask(cosmetics[i].area);
             Brush = new BrushSettings();
             Tools = new ToolController(Document, Brush, paintView);
             Judge = new MatchJudge(judgeSettings);
@@ -95,7 +110,21 @@ namespace Makeup
             topBar.Bind(Document);
 
             // お手本：同じ顔にお手本のテクスチャを貼って、正面から撮った写真
-            var passportTexture = TextureUtil.CreateTexture(size, size, faceModel.GetPassportPixels(), "PassportFace");
+            Texture2D passportTexture;
+            if (faceModel.IsPlaceholder)
+            {
+                int size = faceModel.textureSize;
+                passportTexture = TextureUtil.CreateTexture(size, size, faceModel.GetPassportPixels(), "PassportFace");
+            }
+            else
+            {
+                // 肌テクスチャ全体のうち、頭の部分だけをお手本の顔にする
+                int full = faceModel.FullTextureSize;
+                Color[] pixels = faceModel.GetFullBasePixels();
+                for (int y = 0; y < h; y++)
+                    System.Array.Copy(Request.targetPixels, y * w, pixels, (crop.y + y) * full + crop.x, w);
+                passportTexture = TextureUtil.CreateTexture(full, full, pixels, "PassportFace");
+            }
             passportPhoto = photoBooth.Capture(faceModel, passportTexture);
             Destroy(passportTexture);
             passportView.SetImage(passportPhoto, photoBooth.photoSize, photoBooth.photoSize);
@@ -155,8 +184,17 @@ namespace Makeup
             if (inspection != null && inspection.IsPlaying) return;
             paintView.FlushComposite();
             int n = photoBooth.photoSize;
-            Color[] photo = photoBooth.Capture(faceModel, paintView.CompositeTexture);
-            JudgeResult result = Judge.Evaluate(photo, n, n, passportPhoto, n, n);
+            JudgeResult result;
+            if (faceModel.IsPlaceholder)
+            {
+                Color[] photo = photoBooth.Capture(faceModel, paintView.CompositeTexture);
+                result = Judge.Evaluate(photo, n, n, passportPhoto, n, n);
+            }
+            else
+            {
+                // 本物のモデル：塗る範囲の画像どうしで比べる（光や影が入らないので、違いは化粧だけ）
+                result = Judge.EvaluateTexture(Document.Stack.GetCompositeImage(), Request.targetPixels, Document.Width, Document.Height, judgeRegions);
+            }
 
             // 審査の場面へ（合格ならゲートへ、不合格なら水をかけられて失敗）
             if (inspection != null) inspection.Play(result, faceModel, Document, paintView, passportPhotoTexture);

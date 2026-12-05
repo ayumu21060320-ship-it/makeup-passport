@@ -1,18 +1,19 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Makeup
 {
-    /// <summary>化粧品を塗れる場所1つ分の設定（本物のモデル用）</summary>
+    /// <summary>化粧品を塗れる場所1つ分の設定（本物のモデルで、自動の場所を上書きしたいとき用）</summary>
     [Serializable]
     public class FaceAreaSetup
     {
         public PaintArea area;
 
-        [Tooltip("塗れる場所の印（白 = 塗れる。顔のテクスチャと同じ UV の画像）。空なら全部塗れる")]
+        [Tooltip("塗れる場所の印（白 = 塗れる。顔のテクスチャと同じ UV の画像）。空なら自動の場所")]
         public Texture2D mask;
 
-        [Tooltip("この化粧品を選んだときにカメラが寄る先（顔の表面に置いた空の GameObject）。空なら寄らない")]
+        [Tooltip("この化粧品を選んだときにカメラが寄る先（顔の表面に置いた空の GameObject）。空なら自動")]
         public Transform focusPoint;
 
         [Tooltip("寄る強さ（何倍に大きく見せるか）")]
@@ -20,36 +21,42 @@ namespace Makeup
     }
 
     /// <summary>
-    /// 化粧をする顔のモデル。
-    /// - 塗る面（Renderer）と、マウスを当てる判定用の形（MeshCollider）を用意する
-    /// - 素顔とお手本（パスポート）のテクスチャを用意する
+    /// 化粧をする顔のモデル。2 つの形がある。
+    /// - 仮の頭：faceTexture が空のとき。UV 付きの球に仮の顔を描く（PlaceholderHead・PlaceholderImages）
+    /// - 本物のモデル（MakeHuman）：faceTexture に肌のテクスチャ、faceRenderer に体の Renderer を入れる。
+    ///   肌テクスチャのうち頭の部分だけを塗る（MakeHumanFaceLayout）。顔の位置・向き・大きさはメッシュから自動で求め、
+    ///   メイク画面のカメラに顔が正面から映るように、モデルの向き・大きさ・位置を合わせる。
     ///
-    /// メッシュが空なら仮の頭（UV 付きの球）を作り、テクスチャが空なら仮の顔を描く。
-    /// MakeHuman などのモデルに差し替えるときは、この部品をそのモデルに付けて、
-    /// faceRenderer・faceTexture・passportFaceTexture・textureSize を設定する。
+    /// 塗る画像（Document）の大きさは CropTexels の大きさ。テクスチャの中でのその位置が CropTexels。
     /// </summary>
     public class FaceModel : MonoBehaviour
     {
-        [Tooltip("化粧を塗る面（顔の Renderer）。空ならこの GameObject の子から探す")]
+        [Tooltip("化粧を塗る面（顔・体の Renderer）。空ならこの GameObject の子から探す")]
         public Renderer faceRenderer;
 
         [Tooltip("Renderer に材質が複数あるとき、顔の材質の番号")]
         public int materialIndex = 0;
 
-        [Tooltip("素顔のテクスチャ（モデルの UV に合わせた画像）。空なら仮の顔を描く")]
+        [Tooltip("素顔のテクスチャ（肌の画像）。空なら仮の頭と仮の顔を使う")]
         public Texture2D faceTexture;
 
-        [Tooltip("お手本（パスポート用）の顔のテクスチャ。同じ UV で、化粧を終えた顔。空なら仮の顔を描く")]
+        [Tooltip("お手本の顔のテクスチャ（仮の頭用）。空なら仮の顔を描く")]
         public Texture2D passportFaceTexture;
 
-        [Tooltip("化粧が乗らない所の印（白い所 = 目の上など塗れない所。同じ UV の画像）。空なら仮の頭では目を自動で塗れなくする")]
+        [Tooltip("化粧が乗らない所の印（白い所 = 塗れない所。同じ UV の画像）。空なら自動")]
         public Texture2D noPaintMask;
 
-        [Tooltip("化粧品ごとの塗れる場所と、カメラが寄る先。仮の頭では空のままでよい（自動で決まる）")]
+        [Tooltip("化粧品ごとの塗れる場所と、カメラが寄る先の上書き（ふつうは空のままでよい）")]
         public FaceAreaSetup[] areas = new FaceAreaSetup[0];
 
-        [Tooltip("塗るテクスチャの大きさ（縦横のピクセル数）")]
+        [Tooltip("仮の頭のテクスチャの大きさ（縦横のピクセル数）。本物のモデルでは肌テクスチャの大きさを使う")]
         public int textureSize = 1024;
+
+        [Tooltip("パスポートの性別（F / M）")]
+        public string sex = "F";
+
+        [Tooltip("メイク画面での頭の高さ（あご〜頭のてっぺん）。カメラの構図はこの大きさに合わせてある")]
+        public float editHeadHeight = 1.9f;
 
         public MeshCollider Collider { get; private set; }
         public Material PaintMaterial { get; private set; }
@@ -60,10 +67,36 @@ namespace Makeup
         public Vector2[] UVs { get; private set; }
         public int[] Triangles { get; private set; }
 
+        /// <summary>顔の真ん中の表面にある点（前 = 顔の正面）。審査の演出のカメラに使う</summary>
+        public Transform FacePoint { get; private set; }
+
+        /// <summary>仮の頭を使っているか（素顔のテクスチャが空なら仮の頭）</summary>
+        public bool IsPlaceholder => faceTexture == null;
+
+        /// <summary>仮の頭で描く素顔の見た目（依頼人ごとに変える。null なら決まった見本の顔）</summary>
+        [NonSerialized] public PlaceholderImages.FaceLook? placeholderCustomer;
+        /// <summary>仮の頭で描くお手本の顔の見た目（null なら決まった見本の顔）</summary>
+        [NonSerialized] public PlaceholderImages.FaceLook? placeholderTarget;
+
+        /// <summary>テクスチャ全体の大きさ</summary>
+        public int FullTextureSize => IsPlaceholder ? textureSize : faceTexture.width;
+
+        /// <summary>テクスチャの中で塗る範囲（テクセル。左下が 0,0）。仮の頭は全体</summary>
+        public RectInt CropTexels => IsPlaceholder ? new RectInt(0, 0, textureSize, textureSize) : MakeHumanFaceLayout.CropTexels(FullTextureSize);
+
+        /// <summary>顔の下（あご側）の向き（塗る画像の中の向き。y は上向き）。水で化粧が流れる向き</summary>
+        public Vector2 DownInDocument => IsPlaceholder ? new Vector2(0f, -1f) : MakeHumanFaceLayout.DownDirection;
+
+        // 本物のモデル：演出で全身を使うときの、元の大きさと向き
+        Vector3 originalScale;
+        Quaternion cutsceneRotation;
+        readonly Dictionary<PaintArea, Vector3> focusLocal = new Dictionary<PaintArea, Vector3>();
+
+        // ---------------- 準備 ----------------
+
         /// <summary>使う前に1回呼ぶ</summary>
         public void Setup()
         {
-            FrontRotation = transform.localRotation;
             if (faceRenderer == null) faceRenderer = GetComponentInChildren<Renderer>();
 
             Mesh mesh;
@@ -90,37 +123,166 @@ namespace Makeup
 
             // 材質は、このモデル専用の複製を使う（元の材質のファイルを書き換えないように）
             PaintMaterial = faceRenderer.materials[materialIndex];
+
+            if (!IsPlaceholder)
+            {
+                FixCutoutMaterials();
+                PlaceFaceForEditing();
+            }
+            FrontRotation = transform.localRotation;
         }
 
-        /// <summary>素顔（化粧の前）のテクスチャを Color[] で返す</summary>
+        /// <summary>
+        /// 本物のモデル：メッシュから顔の位置・向き・大きさを求め、メイク画面のカメラに合うように置く
+        /// （顔の中心を原点に、顔の正面を -Z（カメラの方）に、頭の高さを editHeadHeight に）
+        /// </summary>
+        void PlaceFaceForEditing()
+        {
+            Transform rt = faceRenderer.transform;
+            Vector3 eyeL = Centroid(rt, new[] { MakeHumanFaceLayout.AreaShapes(PaintArea.Eyelids)[0] });
+            Vector3 eyeR = Centroid(rt, new[] { MakeHumanFaceLayout.AreaShapes(PaintArea.Eyelids)[1] });
+            Vector3 lips = Centroid(rt, MakeHumanFaceLayout.AreaShapes(PaintArea.Lips));
+            Vector3 nose = Centroid(rt, new[] { new MakeHumanFaceLayout.Ellipse(1786f, 1058f, 20f, 20f) });
+            Vector3 eyes = (eyeL + eyeR) * 0.5f;
+
+            Vector3 up = transform.up;
+            Vector3 right = Vector3.ProjectOnPlane(eyeL - eyeR, up).normalized;
+            Vector3 forward = Vector3.Cross(right, up).normalized;
+            if (Vector3.Dot(forward, nose - eyes) < 0f) forward = -forward; // 鼻のある方が前
+
+            float eyesToLips = Vector3.Distance(eyes, lips);
+            float headHeight = eyesToLips * 3.17f;                     // MakeHuman の顔の比率（目〜口の 3.17 倍が頭の高さ）
+            Vector3 headCenter = eyes - forward * (eyesToLips * 1.1f); // 目の表面から少し奥が頭の中心
+
+            // 演出（全身で歩く）のときの向きと大きさを覚えておく
+            originalScale = transform.localScale;
+            Vector3 fwdLocal = transform.InverseTransformDirection(forward);
+            fwdLocal.y = 0f;
+            cutsceneRotation = Quaternion.FromToRotation(fwdLocal.normalized, Vector3.forward);
+
+            // 顔の中心と、化粧品ごとの寄る先を、モデルから見た位置で覚えておく
+            Vector3 headLocal = transform.InverseTransformPoint(headCenter);
+            foreach (PaintArea area in Enum.GetValues(typeof(PaintArea)))
+            {
+                if (MakeHumanFaceLayout.TryGetFocusImage(area, out Vector2 p, out _))
+                {
+                    var shapes = new[] { new MakeHumanFaceLayout.Ellipse(p.x, p.y, 22f, 22f) };
+                    focusLocal[area] = transform.InverseTransformPoint(Centroid(rt, shapes));
+                }
+            }
+
+            // 顔の真ん中の表面の点（目と口の間）。前 = 顔の正面
+            var fp = new GameObject("FacePoint").transform;
+            fp.SetParent(transform, false);
+            fp.position = (eyes + lips) * 0.5f;
+            fp.rotation = Quaternion.LookRotation(forward, up);
+            FacePoint = fp;
+
+            // 置き直す：顔の正面を -Z に向け、頭の高さをそろえ、頭の中心を原点へ
+            float yaw = Vector3.SignedAngle(Vector3.ProjectOnPlane(forward, Vector3.up), Vector3.back, Vector3.up);
+            transform.rotation = Quaternion.AngleAxis(yaw, Vector3.up) * transform.rotation;
+            transform.localScale = originalScale * (editHeadHeight / Mathf.Max(0.0001f, headHeight));
+            transform.position += -transform.TransformPoint(headLocal);
+        }
+
+        /// <summary>UV が楕円の中にある頂点の、ワールド座標での平均</summary>
+        Vector3 Centroid(Transform meshTransform, MakeHumanFaceLayout.Ellipse[] shapes)
+        {
+            float L = MakeHumanFaceLayout.LayoutSize;
+            Vector3 sum = Vector3.zero;
+            int n = 0;
+            for (int i = 0; i < Vertices.Length && i < UVs.Length; i++)
+            {
+                float ix = UVs[i].x * L, iy = (1f - UVs[i].y) * L;
+                foreach (var e in shapes)
+                {
+                    float ex = (ix - e.cx) / e.rx, ey = (iy - e.cy) / e.ry;
+                    if (ex * ex + ey * ey <= 1f)
+                    {
+                        sum += meshTransform.TransformPoint(Vertices[i]);
+                        n++;
+                        break;
+                    }
+                }
+            }
+            return n > 0 ? sum / n : meshTransform.position;
+        }
+
+        /// <summary>
+        /// 眉・髪などの透明な部分がある材質を「切り抜き」にする（FBX から入れると、透明な所が黒い四角になることがあるため）
+        /// </summary>
+        void FixCutoutMaterials()
+        {
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == faceRenderer) continue;
+                string n = r.name.ToLowerInvariant();
+                bool cutout = n.Contains("brow") || n.Contains("lash") || n.Contains("hair") || n.Contains("short") || n.Contains("long") || n.Contains("bob") || n.Contains("ponytail");
+                if (!cutout) continue;
+                foreach (var m in r.materials)
+                {
+                    m.SetFloat("_Mode", 1f); // Standard の Cutout
+                    m.SetOverrideTag("RenderType", "TransparentCutout");
+                    m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                    m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.Zero);
+                    m.SetInt("_ZWrite", 1);
+                    m.EnableKeyword("_ALPHATEST_ON");
+                    m.DisableKeyword("_ALPHABLEND_ON");
+                    m.SetFloat("_Cutoff", 0.4f);
+                    m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+                }
+            }
+        }
+
+        // ---------------- 審査の演出（全身） ----------------
+
+        /// <summary>
+        /// 本物のモデルを、演出の客として parent の下に置く（元の大きさで、顔が parent の前 = +Z を向く）。
+        /// 顔の真ん中の点（カメラ用）を返す
+        /// </summary>
+        public Transform AttachForCutscene(Transform parent)
+        {
+            transform.SetParent(parent, false);
+            transform.localPosition = Vector3.zero;
+            transform.localRotation = cutsceneRotation;
+            transform.localScale = originalScale;
+            return FacePoint;
+        }
+
+        // ---------------- 塗る画像 ----------------
+
+        /// <summary>素顔（化粧の前）の、塗る範囲の Color[]（CropTexels の大きさ）</summary>
         public Color[] GetBasePixels()
         {
-            return faceTexture != null
-                ? TextureUtil.ReadPixels(faceTexture, textureSize, textureSize)
-                : PlaceholderImages.DrawHeadTexture(textureSize, placeholderCustomer ?? PlaceholderImages.Customer);
+            if (IsPlaceholder) return PlaceholderImages.DrawHeadTexture(textureSize, placeholderCustomer ?? PlaceholderImages.Customer);
+            return Crop(GetFullBasePixels(), FullTextureSize, CropTexels);
         }
 
-        /// <summary>化粧が乗らない所の印（1 = 塗れない）。無ければ null（全部塗れる）</summary>
-        public float[] GetNoPaintMask()
+        /// <summary>素顔のテクスチャ全体の Color[]（FullTextureSize の大きさ）</summary>
+        public Color[] GetFullBasePixels()
         {
-            if (noPaintMask != null)
-            {
-                Color[] px = TextureUtil.ReadPixels(noPaintMask, textureSize, textureSize);
-                var mask = new float[px.Length];
-                for (int i = 0; i < px.Length; i++) mask[i] = Mathf.Max(px[i].r, Mathf.Max(px[i].g, px[i].b)) * px[i].a;
-                return mask;
-            }
-            // 仮の頭（素顔のテクスチャも仮のもの）なら、仮の顔の目の位置を塗れなくする
-            return faceTexture == null ? PlaceholderImages.DrawHeadNoPaintMask(textureSize) : null;
+            if (IsPlaceholder) return GetBasePixels();
+            int s = FullTextureSize;
+            return TextureUtil.ReadPixels(faceTexture, s, s);
         }
 
-        /// <summary>仮の頭を使っているか（素顔のテクスチャが空なら仮の頭）</summary>
-        public bool IsPlaceholder => faceTexture == null;
+        /// <summary>お手本の顔のテクスチャ（仮の頭用。全体）</summary>
+        public Color[] GetPassportPixels()
+        {
+            return passportFaceTexture != null
+                ? TextureUtil.ReadPixels(passportFaceTexture, textureSize, textureSize)
+                : PlaceholderImages.DrawHeadTexture(textureSize, placeholderTarget ?? PlaceholderImages.Passport);
+        }
 
-        /// <summary>仮の頭で描く素顔の見た目（依頼人ごとに変える。null なら決まった見本の顔）</summary>
-        [NonSerialized] public PlaceholderImages.FaceLook? placeholderCustomer;
-        /// <summary>仮の頭で描くお手本の顔の見た目（null なら決まった見本の顔）</summary>
-        [NonSerialized] public PlaceholderImages.FaceLook? placeholderTarget;
+        public static Color[] Crop(Color[] full, int fullSize, RectInt r)
+        {
+            var dst = new Color[r.width * r.height];
+            for (int y = 0; y < r.height; y++)
+                Array.Copy(full, (r.y + y) * fullSize + r.x, dst, y * r.width, r.width);
+            return dst;
+        }
+
+        // ---------------- 塗れる場所・塗れない所・審査の部位 ----------------
 
         FaceAreaSetup FindArea(PaintArea area)
         {
@@ -129,18 +291,45 @@ namespace Makeup
             return null;
         }
 
-        /// <summary>その場所に塗れるかの印（1 = 塗れる）。null なら全部塗れる</summary>
+        /// <summary>化粧が乗らない所の印（1 = 塗れない。塗る範囲の大きさ）。無ければ null</summary>
+        public float[] GetNoPaintMask()
+        {
+            if (noPaintMask != null) return ReadMask(noPaintMask);
+            // 本物のモデルは目玉が別の部品で、目の所に塗っても見えないので印は要らない
+            return IsPlaceholder ? PlaceholderImages.DrawHeadNoPaintMask(textureSize) : null;
+        }
+
+        /// <summary>その場所に塗れるかの印（1 = 塗れる。塗る範囲の大きさ）。null なら全部塗れる</summary>
         public float[] GetAreaMask(PaintArea area)
         {
             var setup = FindArea(area);
-            if (setup != null && setup.mask != null)
-            {
-                Color[] px = TextureUtil.ReadPixels(setup.mask, textureSize, textureSize);
-                var mask = new float[px.Length];
-                for (int i = 0; i < px.Length; i++) mask[i] = Mathf.Max(px[i].r, Mathf.Max(px[i].g, px[i].b)) * px[i].a;
-                return mask;
-            }
-            return IsPlaceholder ? PlaceholderFaceAreas.DrawAreaMask(area, textureSize) : null;
+            if (setup != null && setup.mask != null) return ReadMask(setup.mask);
+            if (IsPlaceholder) return PlaceholderFaceAreas.DrawAreaMask(area, textureSize);
+            var shapes = MakeHumanFaceLayout.AreaShapes(area);
+            return shapes == null ? null : MakeHumanFaceLayout.Rasterize(shapes, CropTexels, FullTextureSize);
+        }
+
+        /// <summary>
+        /// 本物のモデル用：審査で比べる部位の印（塗る範囲の大きさ）と重み。
+        /// 仮の頭は写真で比べるので使わない
+        /// </summary>
+        public List<MatchJudge.RegionMask> GetJudgeRegions()
+        {
+            var list = new List<MatchJudge.RegionMask>();
+            foreach (var (region, weight, shapes) in MakeHumanFaceLayout.JudgeRegions())
+                list.Add(new MatchJudge.RegionMask { region = region, weight = weight, mask = MakeHumanFaceLayout.Rasterize(shapes, CropTexels, FullTextureSize) });
+            return list;
+        }
+
+        /// <summary>画像の印（白 = 1）を、塗る範囲の大きさの float[] にする</summary>
+        float[] ReadMask(Texture2D tex)
+        {
+            int s = FullTextureSize;
+            Color[] px = TextureUtil.ReadPixels(tex, s, s);
+            if (!IsPlaceholder) px = Crop(px, s, CropTexels);
+            var mask = new float[px.Length];
+            for (int i = 0; i < px.Length; i++) mask[i] = Mathf.Max(px[i].r, Mathf.Max(px[i].g, px[i].b)) * px[i].a;
+            return mask;
         }
 
         /// <summary>その場所を選んだときにカメラが寄る先（ワールド座標）と寄る強さ。寄らないなら false</summary>
@@ -153,7 +342,15 @@ namespace Makeup
                 zoom = Mathf.Max(1f, setup.zoom);
                 return true;
             }
-            if (IsPlaceholder && PlaceholderFaceAreas.TryGetFocus(area, out Vector3 local, out zoom))
+            if (IsPlaceholder)
+            {
+                if (PlaceholderFaceAreas.TryGetFocus(area, out Vector3 local, out zoom))
+                {
+                    worldPoint = transform.TransformPoint(local);
+                    return true;
+                }
+            }
+            else if (focusLocal.TryGetValue(area, out Vector3 local) && MakeHumanFaceLayout.TryGetFocusImage(area, out _, out zoom))
             {
                 worldPoint = transform.TransformPoint(local);
                 return true;
@@ -161,14 +358,6 @@ namespace Makeup
             worldPoint = Vector3.zero;
             zoom = 1f;
             return false;
-        }
-
-        /// <summary>お手本の顔のテクスチャを Color[] で返す</summary>
-        public Color[] GetPassportPixels()
-        {
-            return passportFaceTexture != null
-                ? TextureUtil.ReadPixels(passportFaceTexture, textureSize, textureSize)
-                : PlaceholderImages.DrawHeadTexture(textureSize, placeholderTarget ?? PlaceholderImages.Passport);
         }
     }
 }

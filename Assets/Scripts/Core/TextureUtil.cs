@@ -53,6 +53,27 @@ namespace Makeup
         }
 
         /// <summary>
+        /// src（幅 srcWidth）の rect の範囲を、テクスチャの (offsetX, offsetY) だけずらした所に書き込む（Apply は呼ぶ側で）。
+        /// 塗る画像がテクスチャの一部（頭の部分）だけのときに使う
+        /// </summary>
+        public static void WriteRegion(Texture2D tex, Color[] src, int srcWidth, PixelRect rect, int offsetX, int offsetY)
+        {
+            int w = tex.width;
+            NativeArray<Color32> data = tex.GetPixelData<Color32>(0);
+            for (int y = rect.yMin; y < rect.yMax; y++)
+            {
+                int ty = y + offsetY;
+                if (ty < 0 || ty >= tex.height) continue;
+                for (int x = rect.xMin; x < rect.xMax; x++)
+                {
+                    int tx = x + offsetX;
+                    if (tx < 0 || tx >= w) continue;
+                    data[ty * w + tx] = src[y * srcWidth + x];
+                }
+            }
+        }
+
+        /// <summary>
         /// どんなテクスチャでも（インポート設定の Read/Write が切ってあっても）、
         /// 指定の大きさに拡大縮小して Color[] として読み出す。
         /// 仕組み: GPU 上で一時的な描画先に縮小コピーし、それを CPU に読み戻す。
