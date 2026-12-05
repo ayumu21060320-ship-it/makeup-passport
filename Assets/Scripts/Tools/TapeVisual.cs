@@ -39,8 +39,8 @@ namespace Makeup
                     if (inside < -0.5f) continue;
                     float coverage = Mathf.Clamp01(inside + 0.5f);
                     int i = y * w + x;
-                    Color c = Color.Lerp(pixels[i], TapeColor, 0.45f * coverage);
-                    if (inside < 1.5f) c = Color.Lerp(c, EdgeColor, 0.55f * coverage); // ふちが光る
+                    Color c = Color.Lerp(pixels[i], TapeColor, 0.6f * coverage);
+                    if (inside < 2f) c = Color.Lerp(c, EdgeColor, 0.75f * coverage); // ふちが光る（太めにして見やすく）
                     c.a = 1f;
                     pixels[i] = c;
                 }
