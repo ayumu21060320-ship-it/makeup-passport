@@ -325,11 +325,11 @@ namespace Makeup.EditorTools
             UIFactory.PlaceTopLeft(line.rectTransform, 12, y - 3, ToolbarW - 24, 2);
             y += 4f;
 
-            // 下：道具（ぼかし・ゆがみ・付けるはフェーズ2なので押せない）
+            // 下：道具（ぼかしはフェーズ2なので押せない）
             var tools = new (ToolType type, string label)[]
             {
                 (ToolType.Eraser, "メイク落とし"), (ToolType.Eyedropper, "スポイト"),
-                (ToolType.Blur, "ぼかし"), (ToolType.Liquify, "ゆがみ"), (ToolType.Stamp, "付ける"),
+                (ToolType.LiftTape, "リフトテープ"), (ToolType.EyeTape, "アイテープ"), (ToolType.Blur, "ぼかし"),
             };
             var list = new List<ToolbarUI.ToolButton>();
             foreach (var t in tools)
