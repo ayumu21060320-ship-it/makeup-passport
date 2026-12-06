@@ -305,7 +305,7 @@ namespace Makeup.EditorTools
             UIFactory.Place(bar.rectTransform, Vector2.zero, new Vector2(0, 1), new Vector2(0, BottomBarH), new Vector2(ToolbarW, -TopBarH));
             var ui = bar.gameObject.AddComponent<ToolbarUI>();
 
-            const float step = 60f, height = 52f;
+            const float step = 45f, height = 40f; // 化粧品 13 個＋道具 5 個が入るように詰める
             float y = 8f;
 
             // 上：化粧品（塗る順番どおり）
@@ -314,7 +314,7 @@ namespace Makeup.EditorTools
             for (int i = 0; i < cosmetics.Count; i++)
             {
                 string label = CosmeticCatalog.ShortName(cosmetics[i].name);
-                var b = UIFactory.CreateButton(label, bar.transform, label, 17);
+                var b = UIFactory.CreateButton(label, bar.transform, label, 15);
                 UIFactory.PlaceTopLeft((RectTransform)b.transform, 8, y, ToolbarW - 16, height);
                 ui.cosmeticButtons[i] = b;
                 y += step;
@@ -334,7 +334,7 @@ namespace Makeup.EditorTools
             var list = new List<ToolbarUI.ToolButton>();
             foreach (var t in tools)
             {
-                var b = UIFactory.CreateButton(t.label, bar.transform, t.label, 17);
+                var b = UIFactory.CreateButton(t.label, bar.transform, t.label, 15);
                 UIFactory.PlaceTopLeft((RectTransform)b.transform, 8, y, ToolbarW - 16, height);
                 list.Add(new ToolbarUI.ToolButton { tool = t.type, button = b });
                 y += step;

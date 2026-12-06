@@ -10,6 +10,7 @@ namespace Makeup
     {
         public static readonly Color TapeColor = new Color(0.95f, 0.88f, 0.80f, 1f);
         public static readonly Color EdgeColor = new Color(1f, 0.97f, 0.93f, 1f);
+        public const float TapeGloss = 0.85f; // テープのテカり（肌は 0.3 くらい）
 
         /// <summary>
         /// pixels（幅 w・高さ h）に、center を中心、向き dir（長い方の向き）で、長さ length・幅 width のテープを描く。
@@ -41,7 +42,7 @@ namespace Makeup
                     int i = y * w + x;
                     Color c = Color.Lerp(pixels[i], TapeColor, 0.6f * coverage);
                     if (inside < 2f) c = Color.Lerp(c, EdgeColor, 0.75f * coverage); // ふちが光る（太めにして見やすく）
-                    c.a = 1f;
+                    c.a = Mathf.Lerp(pixels[i].a, TapeGloss, coverage); // テープはテカる（パウダーで抑えられる）
                     pixels[i] = c;
                 }
             }

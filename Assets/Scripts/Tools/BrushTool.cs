@@ -57,7 +57,7 @@ namespace Makeup
             if (layer == null) return;
             if (!mapper.TryMap(viewPos, out SurfaceHit hit)) return; // 顔から外れた所は塗らない
             texelsPerViewPixel = hit.texelsPerViewPixel;
-            var rect = BrushStamper.StampDab(layer.Pixels, layer.Width, layer.Height, hit.texel, brush, IsEraser, document.NoPaintMask, layer.AllowedMask);
+            var rect = BrushStamper.StampDab(layer.Pixels, layer.Width, layer.Height, hit.texel, brush, IsEraser, document.NoPaintMask, layer.AllowedMask, layer.ColorSource);
             document.NotifyStrokeChanged(rect);
         }
     }

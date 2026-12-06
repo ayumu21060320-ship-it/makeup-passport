@@ -16,7 +16,10 @@ namespace Makeup
         public readonly int Width;
         public readonly int Height;
 
-        /// <summary>素顔（不透明）。塗っても変わらない。</summary>
+        /// <summary>
+        /// 素顔。塗っても変わらない（テープの見た目だけはここに描く）。
+        /// 色は不透明として扱い、a（透明度の場所）には「テカり」（光り方。0 = つやなし、1 = よく光る）を入れる
+        /// </summary>
         public readonly Color[] BasePixels;
 
         readonly List<PaintLayer> layers = new List<PaintLayer>();
@@ -36,7 +39,7 @@ namespace Makeup
             for (int i = 0; i < BasePixels.Length; i++)
             {
                 Color c = basePixels[i];
-                BasePixels[i] = new Color(c.r, c.g, c.b, 1f); // 素顔は不透明として扱う
+                BasePixels[i] = c; // a はテカり
             }
             compositeDirty = PixelRect.Full(width, height);
         }
@@ -183,16 +186,32 @@ namespace Makeup
             return list.ToArray();
         }
 
+        /// <summary>テカりを抑えたときの値（フェイスパウダー）</summary>
+        public const float MatteGloss = 0.05f;
+
+        /// <summary>
+        /// 1ピクセルの合成。色はレイヤーを順に重ね、a（テカり）は素顔のテカりから、
+        /// フェイスパウダーのレイヤーを塗った分だけつやなしに近づける
+        /// </summary>
         Color CompositePixel(int index, PaintLayer[] visible)
         {
-            Color c = BasePixels[index];
+            Color b = BasePixels[index];
+            float gloss = b.a;
+            Color c = new Color(b.r, b.g, b.b, 1f);
             for (int i = 0; i < visible.Length; i++)
             {
                 var layer = visible[i];
                 Color top = layer.Pixels[index];
                 float a = top.a * layer.Opacity;
-                if (a > 0f) c = BlendMath.Blend(c, top, a, layer.BlendMode);
+                if (a <= 0f) continue;
+                if (layer.Matte)
+                {
+                    gloss += (MatteGloss - gloss) * a;                       // テカりを抑える
+                    c = BlendMath.Blend(c, top, a * 0.15f, LayerBlendMode.Normal); // 色はほんの少しだけ
+                }
+                else c = BlendMath.Blend(c, top, a, layer.BlendMode);
             }
+            c.a = gloss;
             return c;
         }
     }

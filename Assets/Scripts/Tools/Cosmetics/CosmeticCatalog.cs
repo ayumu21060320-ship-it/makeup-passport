@@ -13,6 +13,10 @@ namespace Makeup
         {
             return new List<Cosmetic>
             {
+                // 化粧下地：肌の色むらをならす（色番は無く、塗った所の素顔をぼかした色になる）
+                new Cosmetic("化粧下地", PaintArea.Skin, 40f, 0.1f, 0.15f, CosmeticEffect.Primer)
+                    .Add("色むら補正", 0.92f, 0.80f, 0.70f),
+
                 // ファンデーション：明るさの番号（数字が大きいほど暗い）× 色み（オークル＝黄み、ピンクオークル＝赤み、ベージュ＝中間）
                 new Cosmetic("ファンデーション", PaintArea.Skin, 40f, 0.2f, 0.15f)
                     .Add("オークル00", 0.97f, 0.86f, 0.76f)
@@ -27,6 +31,33 @@ namespace Makeup
                     .Add("ピンクオークル30", 0.84f, 0.67f, 0.58f)
                     .Add("ベージュ20", 0.88f, 0.75f, 0.65f)
                     .Add("ベージュ30", 0.82f, 0.68f, 0.57f),
+
+                // コンシーラー：小さく強く隠す（クマ・シミ・テープのふち）。補正色（クマにオレンジ、赤みにグリーン）もある
+                new Cosmetic("コンシーラー", PaintArea.Skin, 6f, 0.5f, 0.6f)
+                    .Add("ライト", 0.96f, 0.84f, 0.74f)
+                    .Add("ナチュラル", 0.90f, 0.76f, 0.64f)
+                    .Add("オークル", 0.84f, 0.68f, 0.55f)
+                    .Add("イエロー", 0.93f, 0.85f, 0.62f)
+                    .Add("オレンジ", 0.93f, 0.70f, 0.55f)
+                    .Add("グリーン", 0.80f, 0.86f, 0.70f),
+
+                // フェイスパウダー：仕上げ。テカリを抑える（テープのふちの光りも消える）
+                new Cosmetic("フェイスパウダー", PaintArea.Skin, 40f, 0.05f, 0.3f, CosmeticEffect.Powder)
+                    .Add("ルース（透明）", 0.97f, 0.93f, 0.89f)
+                    .Add("プレスト（ベージュ）", 0.90f, 0.78f, 0.67f),
+
+                // フリーペイント：顔のどこにでも塗れる。タトゥー用のインクの色
+                new Cosmetic("フリーペイント", PaintArea.Skin, 4f, 0.8f, 0.9f)
+                    .Add("ブラック", 0.05f, 0.05f, 0.06f)
+                    .Add("グレー", 0.35f, 0.36f, 0.38f)
+                    .Add("ネイビー", 0.10f, 0.14f, 0.32f)
+                    .Add("ブルー", 0.15f, 0.35f, 0.70f)
+                    .Add("グリーン", 0.12f, 0.45f, 0.25f)
+                    .Add("レッド", 0.72f, 0.10f, 0.12f)
+                    .Add("パープル", 0.40f, 0.18f, 0.48f)
+                    .Add("ブラウン", 0.35f, 0.20f, 0.12f)
+                    .Add("イエロー", 0.92f, 0.78f, 0.20f)
+                    .Add("ホワイト", 0.97f, 0.97f, 0.96f),
 
                 new Cosmetic("シェーディング", PaintArea.Skin, 30f, 0.1f, 0.10f)
                     .Add("ライトブラウン", 0.68f, 0.52f, 0.42f)
@@ -58,6 +89,12 @@ namespace Makeup
                     .Add("ブラック", 0.06f, 0.05f, 0.05f)
                     .Add("ブラウン", 0.28f, 0.19f, 0.14f),
 
+                // マスカラ：今の顔にはまつげが無いので、まつげの生え際を濃く太くする（つけまつげを作るときに直す）
+                new Cosmetic("マスカラ", PaintArea.EyeLine, 2f, 0.9f, 0.9f)
+                    .Add("ブラック", 0.03f, 0.03f, 0.04f)
+                    .Add("ブラウン", 0.22f, 0.15f, 0.11f)
+                    .Add("ネイビー", 0.08f, 0.10f, 0.22f),
+
                 new Cosmetic("チーク", PaintArea.Cheeks, 28f, 0.05f, 0.10f)
                     .Add("ピンク", 0.95f, 0.60f, 0.65f)
                     .Add("コーラル", 0.96f, 0.56f, 0.48f)
@@ -80,7 +117,12 @@ namespace Makeup
         /// <summary>ツールバーに出す短い名前</summary>
         public static string ShortName(string name)
         {
-            return name == "ファンデーション" ? "ファンデ" : name;
+            switch (name)
+            {
+                case "ファンデーション": return "ファンデ";
+                case "フェイスパウダー": return "パウダー";
+                default: return name;
+            }
         }
     }
 }
