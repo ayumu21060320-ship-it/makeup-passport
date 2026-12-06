@@ -4,10 +4,11 @@ namespace Makeup
 {
     /// <summary>
     /// テープ：本物のリフトアップテープと同じ貼り方。
-    /// 1) 押す：テープの片方の半分を、押した所の肌に貼る
-    /// 2) ドラッグ：残り半分は肌から浮いたまま、つまんで引っぱっている状態。浮いた半分は顔の前の帯として、
-    ///    貼った所からマウスの所まで伸びる。貼った所のまわりの顔の表面が、引っぱる向きに動く
-    /// 3) 離す：残り半分も、離した所に向かって肌に貼りつく（テープ全体が肌に描かれる）
+    /// 1) 押す：テープの端を、押した所の肌に貼る（まだ向きが決まらないので、肌には何も描かない）
+    /// 2) ドラッグ：貼った端の少し（テープの 3 割）だけが肌に付いていて、残りは肌から浮いたまま、
+    ///    つまんで引っぱっている状態。浮いた部分は顔の前の帯として、貼った所からマウスの所まで伸びる。
+    ///    貼った所のまわりの顔の表面が、引っぱる向きに動く
+    /// 3) 離す：浮いていた部分も、離した所に向かって肌に貼りつく（テープ全体が肌に描かれる）
     ///
     /// - リフトアップテープ：大きめ。ほほ・こめかみに貼って上や耳の方へ引くと、フェイスラインが上がる
     /// - アイテープ：小さめ。目じりの外側に貼って引くと、つり目・横に長い目になる
@@ -85,8 +86,10 @@ namespace Makeup
                 Mathf.CeilToInt(downTexel.x + reach) + 1, Mathf.CeilToInt(downTexel.y + reach) + 1).ClampTo(stack.Width, stack.Height);
             areaBefore = new Color[area.Width * area.Height];
             CopyArea(stack.BasePixels, stack.Width, area, areaBefore, toArea: true);
-            DrawOnSkin(0f);
+            dragging = false; // 向きが決まるまで（少し動かすまで）は、肌には何も描かない
         }
+
+        bool dragging; // 少し動かして、テープの向きが決まったか
 
         // ---------------- 2) ドラッグ：浮いた半分をつまんで引っぱる ----------------
 
@@ -106,8 +109,9 @@ namespace Makeup
 
             // テープの向き：マウスの下の顔の位置（元の形の当たり判定で）へ向ける。顔から外れていれば、少しだけ先で測る
             Vector2 drag = viewPos - downView;
-            if (drag.sqrMagnitude > 4f)
+            if (drag.sqrMagnitude > 16f)
             {
+                dragging = true;
                 SurfaceHit h;
                 bool ok = mapper.TryMap(viewPos, out h) || mapper.TryMap(downView + drag.normalized * 8f, out h);
                 if (ok)
@@ -117,7 +121,9 @@ namespace Makeup
                 }
             }
 
-            // 肌に貼った半分を描き直し、浮いた半分を、動いた貼り口からマウスまで伸ばす
+            if (!dragging) return;
+
+            // 肌に付いている端を描き直し、浮いた部分を、動いた貼り口からマウスまで伸ばす
             DrawOnSkin(0f);
             if (floating == null) floating = new FloatingTape(model.PaintMaterial);
             floating.Set(anchorWorld + pullWorld, held, StripWidthWorld, caster.CameraForward);
@@ -156,14 +162,14 @@ namespace Makeup
 
         /// <summary>
         /// 素顔を元に戻してから、肌に貼った部分を描く。
-        /// 貼った半分は、押した所から「つまんでいる向きの反対」へ半分の長さ。secondLength が 0 より大きければ、
+        /// 最初に付いている端は、押した所から「つまんでいる向きの反対」へテープの 3 割。secondLength が 0 より大きければ、
         /// 押した所からつまんでいた向きへ、その長さぶんも描く（離したあと＝テープ全体）
         /// </summary>
         void DrawOnSkin(float secondLength)
         {
             var stack = document.Stack;
             CopyArea(stack.BasePixels, stack.Width, area, areaBefore, toArea: false);
-            float first = TapeLength * 0.5f;
+            float first = TapeLength * 0.3f; // 押した所から後ろへ、テープの 3 割（最初に肌に付いている端）
             Vector2 start = downTexel - dirTexel * first;
             Vector2 end = downTexel + dirTexel * secondLength;
             Vector2 center = (start + end) * 0.5f;

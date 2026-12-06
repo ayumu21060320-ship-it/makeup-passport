@@ -40,7 +40,9 @@ namespace Makeup
             vertices[2] = to - side + lift;
             vertices[3] = to + side + lift;
             mesh.vertices = vertices;
-            mesh.RecalculateNormals();
+            // 光の向き（法線）は、表も裏もカメラの方へ向ける（裏向きの面が真っ黒に映らないように）
+            Vector3 n = -viewDir.normalized;
+            mesh.normals = new[] { n, n, n, n };
             mesh.RecalculateBounds();
             go.SetActive(true);
         }
