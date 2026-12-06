@@ -14,6 +14,14 @@ namespace Makeup
         Lips,     // 唇
     }
 
+    /// <summary>化粧品の働き</summary>
+    public enum CosmeticEffect
+    {
+        Color,   // 色を乗せる（ふつうの化粧品）
+        Primer,  // 化粧下地：塗った所の素顔の色むらをならす（素顔をぼかした色を乗せる）
+        Powder,  // フェイスパウダー：テカリを抑える（色はほとんど変えない）
+    }
+
     /// <summary>化粧品の色1つ（色番）</summary>
     public class Shade
     {
@@ -40,11 +48,13 @@ namespace Makeup
         public readonly float hardness;     // 最初の硬さ（0〜1）
         public readonly float flow;         // 最初の濃さ（0〜1）
         public readonly PaintArea area;     // 塗れる場所
+        public readonly CosmeticEffect effect;
 
-        public Cosmetic(string name, PaintArea area, float radius, float hardness, float flow)
+        public Cosmetic(string name, PaintArea area, float radius, float hardness, float flow, CosmeticEffect effect = CosmeticEffect.Color)
         {
             this.name = name;
             this.area = area;
+            this.effect = effect;
             this.radius = radius;
             this.hardness = hardness;
             this.flow = flow;

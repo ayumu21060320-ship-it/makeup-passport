@@ -85,6 +85,9 @@ namespace Makeup
         /// <summary>仮の頭で描くお手本の顔の見た目（null なら決まった見本の顔）</summary>
         [NonSerialized] public PlaceholderImages.FaceLook? placeholderTarget;
 
+        /// <summary>素顔の肌のテカり（光り方）。テクスチャの a（透明度の場所）に入れて、材質の光り方に使う</summary>
+        public const float SkinGloss = 0.3f;
+
         /// <summary>テクスチャ全体の大きさ</summary>
         public int FullTextureSize => IsPlaceholder ? textureSize : faceTexture.width;
 
@@ -141,6 +144,7 @@ namespace Makeup
 
             // 材質は、このモデル専用の複製を使う（元の材質のファイルを書き換えないように）
             PaintMaterial = faceRenderer.materials[materialIndex];
+            UseAlphaAsGloss(PaintMaterial);
 
             if (!IsPlaceholder)
             {
@@ -201,6 +205,26 @@ namespace Makeup
             transform.rotation = Quaternion.AngleAxis(yaw, Vector3.up) * transform.rotation;
             transform.localScale = originalScale * (editHeadHeight / Mathf.Max(0.0001f, headHeight));
             transform.position += -transform.TransformPoint(headLocal);
+        }
+
+        /// <summary>
+        /// 材質の光り方（Standard の Smoothness）を、テクスチャの a から取るようにする。
+        /// 場所ごとにテカりを変えられる（テープはテカり、フェイスパウダーを塗った所はつやなし）
+        /// </summary>
+        static void UseAlphaAsGloss(Material m)
+        {
+            if (!m.HasProperty("_SmoothnessTextureChannel")) return;
+            m.SetFloat("_SmoothnessTextureChannel", 1f); // 1 = Albedo Alpha
+            m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            m.SetFloat("_GlossMapScale", 1f);
+            if (m.HasProperty("_Color")) { var c = m.color; c.a = 1f; m.color = c; }
+        }
+
+        /// <summary>素顔の画像の a に、肌のテカりを入れる</summary>
+        static Color[] WithGloss(Color[] px)
+        {
+            for (int i = 0; i < px.Length; i++) px[i].a = SkinGloss;
+            return px;
         }
 
         /// <summary>テープで形が変わったあと、マウスの当たり判定の形を作り直す</summary>
@@ -280,7 +304,7 @@ namespace Makeup
         /// <summary>素顔（化粧の前）の、塗る範囲の Color[]（CropTexels の大きさ）</summary>
         public Color[] GetBasePixels()
         {
-            if (IsPlaceholder) return PlaceholderImages.DrawHeadTexture(textureSize, placeholderCustomer ?? PlaceholderImages.Customer);
+            if (IsPlaceholder) return WithGloss(PlaceholderImages.DrawHeadTexture(textureSize, placeholderCustomer ?? PlaceholderImages.Customer));
             return Crop(GetFullBasePixels(), FullTextureSize, CropTexels);
         }
 
@@ -289,15 +313,15 @@ namespace Makeup
         {
             if (IsPlaceholder) return GetBasePixels();
             int s = FullTextureSize;
-            return TextureUtil.ReadPixels(faceTexture, s, s);
+            return WithGloss(TextureUtil.ReadPixels(faceTexture, s, s));
         }
 
         /// <summary>お手本の顔のテクスチャ（仮の頭用。全体）</summary>
         public Color[] GetPassportPixels()
         {
-            return passportFaceTexture != null
+            return WithGloss(passportFaceTexture != null
                 ? TextureUtil.ReadPixels(passportFaceTexture, textureSize, textureSize)
-                : PlaceholderImages.DrawHeadTexture(textureSize, placeholderTarget ?? PlaceholderImages.Passport);
+                : PlaceholderImages.DrawHeadTexture(textureSize, placeholderTarget ?? PlaceholderImages.Passport));
         }
 
         public static Color[] Crop(Color[] full, int fullSize, RectInt r)

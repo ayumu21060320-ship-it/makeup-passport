@@ -26,6 +26,16 @@ namespace Makeup
         /// </summary>
         public float[] AllowedMask;
 
+        /// <summary>
+        /// 化粧下地用：塗る色を、ブラシの色の代わりにこの画像の色にする（素顔をぼかした画像）。null ならブラシの色
+        /// </summary>
+        public Color[] ColorSource;
+
+        /// <summary>
+        /// フェイスパウダー用：このレイヤーは色をほとんど変えず、塗った所のテカり（光り方）を抑える
+        /// </summary>
+        public bool Matte;
+
         Texture2D texture;
         PixelRect textureDirty; // Texture2D にまだ反映していない範囲
 

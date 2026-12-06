@@ -97,6 +97,41 @@ namespace Makeup
         }
 
         /// <summary>
+        /// 画像をぼかす（たて・よこに radius ピクセルずつの平均。化粧下地で使う）。a はそのまま
+        /// </summary>
+        public static Color[] BoxBlur(Color[] src, int w, int h, int radius)
+        {
+            var tmp = new Color[src.Length];
+            var dst = new Color[src.Length];
+            // よこ方向
+            for (int y = 0; y < h; y++)
+            {
+                float r = 0, g = 0, b = 0; int n = 0;
+                int row = y * w;
+                for (int x = -radius; x < w; x++)
+                {
+                    int add = x + radius, rem = x - radius - 1;
+                    if (add < w) { Color c = src[row + add]; r += c.r; g += c.g; b += c.b; n++; }
+                    if (rem >= 0) { Color c = src[row + rem]; r -= c.r; g -= c.g; b -= c.b; n--; }
+                    if (x >= 0) tmp[row + x] = new Color(r / n, g / n, b / n, src[row + x].a);
+                }
+            }
+            // たて方向
+            for (int x = 0; x < w; x++)
+            {
+                float r = 0, g = 0, b = 0; int n = 0;
+                for (int y = -radius; y < h; y++)
+                {
+                    int add = y + radius, rem = y - radius - 1;
+                    if (add < h) { Color c = tmp[add * w + x]; r += c.r; g += c.g; b += c.b; n++; }
+                    if (rem >= 0) { Color c = tmp[rem * w + x]; r -= c.r; g -= c.g; b -= c.b; n--; }
+                    if (y >= 0) dst[y * w + x] = new Color(r / n, g / n, b / n, tmp[y * w + x].a);
+                }
+            }
+            return dst;
+        }
+
+        /// <summary>
         /// 画像を縮小する（ボックス平均：縮小先の1ピクセルに入る元のピクセルを平均する）。
         /// 一致度判定で 512x512 → 64x64 にするのに使う。
         /// </summary>

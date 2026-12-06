@@ -9,7 +9,7 @@ namespace Makeup
     /// </summary>
     public class MakeupDocument
     {
-        public const int MaxLayers = 12;
+        public const int MaxLayers = 16;
 
         public readonly LayerStack Stack;
         public readonly UndoHistory History;

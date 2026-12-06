@@ -52,7 +52,8 @@ namespace Makeup
         /// 書き換えた範囲を返す。
         /// </summary>
         public static PixelRect StampDab(Color[] pixels, int width, int height, Vector2 center,
-                                         BrushSettings brush, bool erase, float[] noPaint = null, float[] allowed = null)
+                                         BrushSettings brush, bool erase, float[] noPaint = null, float[] allowed = null,
+                                         Color[] colorSource = null)
         {
             float radius = brush.Radius;
             float hardness = brush.Hardness;
@@ -79,7 +80,8 @@ namespace Makeup
                     if (allowed != null) strength *= allowed[i];       // 口紅なら唇だけ、など
                     if (strength <= 0f) continue;
 
-                    pixels[i] = erase ? Erase(pixels[i], strength) : PaintOver(pixels[i], color, strength);
+                    Color c = colorSource != null ? colorSource[i] : color; // 化粧下地は素顔をぼかした色
+                    pixels[i] = erase ? Erase(pixels[i], strength) : PaintOver(pixels[i], c, strength);
                 }
             }
             return rect;

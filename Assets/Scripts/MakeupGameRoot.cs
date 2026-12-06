@@ -90,8 +90,23 @@ namespace Makeup
             var layerNames = cosmetics.ConvertAll(c => c.name).ToArray();
             Document = new MakeupDocument(w, h, basePixels, undoCount, layerNames);
             Document.NoPaintMask = faceModel.GetNoPaintMask(); // 目の上などには化粧が乗らない
+            Color[] blurredBase = null;
             for (int i = 0; i < cosmetics.Count; i++)
-                Document.Stack.Layers[i].AllowedMask = AreaMask(cosmetics[i].area);
+            {
+                var layer = Document.Stack.Layers[i];
+                layer.AllowedMask = AreaMask(cosmetics[i].area);
+                switch (cosmetics[i].effect)
+                {
+                    case CosmeticEffect.Primer:
+                        // 化粧下地：素顔をぼかした色を乗せる（塗った所の色むらがならされる）
+                        if (blurredBase == null) blurredBase = TextureUtil.BoxBlur(basePixels, w, h, 10);
+                        layer.ColorSource = blurredBase;
+                        break;
+                    case CosmeticEffect.Powder:
+                        layer.Matte = true; // フェイスパウダー：テカりを抑える
+                        break;
+                }
+            }
             Brush = new BrushSettings();
             Tools = new ToolController(Document, Brush, paintView);
             Judge = new MatchJudge(judgeSettings);

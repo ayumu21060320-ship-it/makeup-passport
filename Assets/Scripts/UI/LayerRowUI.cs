@@ -20,20 +20,20 @@ namespace Makeup
             row.selectButton = bg;
             Destroy(bg.transform.Find("Label").gameObject); // 行のボタン自体の文字は使わない
             var le = bg.gameObject.AddComponent<LayoutElement>();
-            le.preferredHeight = 34;
+            le.preferredHeight = 21; // 化粧品 13 個が並ぶように低め
 
-            row.visibilityButton = UIFactory.CreateButton("Visibility", bg.transform, "表示", 16);
-            UIFactory.Place((RectTransform)row.visibilityButton.transform, new Vector2(0, 0), new Vector2(0, 1), new Vector2(4, 4), new Vector2(64, -4));
+            row.visibilityButton = UIFactory.CreateButton("Visibility", bg.transform, "表示", 12);
+            UIFactory.Place((RectTransform)row.visibilityButton.transform, new Vector2(0, 0), new Vector2(0, 1), new Vector2(4, 2), new Vector2(64, -2));
             row.visibilityLabel = row.visibilityButton.GetComponentInChildren<Text>();
 
             var thumbBg = UIFactory.CreatePanel("ThumbBg", bg.transform, new Color(0.55f, 0.55f, 0.58f, 1f));
-            UIFactory.Place(thumbBg.rectTransform, new Vector2(0, 0), new Vector2(0, 1), new Vector2(70, 3), new Vector2(108, -3));
+            UIFactory.Place(thumbBg.rectTransform, new Vector2(0, 0), new Vector2(0, 1), new Vector2(70, 1), new Vector2(108, -1));
             thumbBg.raycastTarget = false;
             row.thumbnail = UIFactory.CreateRawImage("Thumbnail", thumbBg.transform);
             UIFactory.Stretch(row.thumbnail.rectTransform);
             row.thumbnail.raycastTarget = false;
 
-            row.nameLabel = UIFactory.CreateText("Name", bg.transform, "", 17, TextAnchor.MiddleLeft);
+            row.nameLabel = UIFactory.CreateText("Name", bg.transform, "", 14, TextAnchor.MiddleLeft);
             UIFactory.Place(row.nameLabel.rectTransform, Vector2.zero, Vector2.one, new Vector2(116, 0), new Vector2(-6, 0));
             return row;
         }

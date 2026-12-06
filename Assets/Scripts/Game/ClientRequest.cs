@@ -269,7 +269,7 @@ namespace Makeup
                 float a = alpha * (mask == null ? 1f : mask[i]);
                 if (a <= 0f) continue;
                 Color p = pixels[i];
-                pixels[i] = new Color(p.r + (c.r - p.r) * a, p.g + (c.g - p.g) * a, p.b + (c.b - p.b) * a, 1f);
+                pixels[i] = new Color(p.r + (c.r - p.r) * a, p.g + (c.g - p.g) * a, p.b + (c.b - p.b) * a, p.a); // a（テカり）はそのまま
             }
         }
 
