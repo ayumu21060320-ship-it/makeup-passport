@@ -311,7 +311,7 @@ namespace Makeup.EditorTools
             go.transform.SetParent(parent, false);
             go.transform.localPosition = pos;
             var tm = go.AddComponent<TextMesh>();
-            var font = UIFactory.DefaultFont;
+            var font = UIFactory.PrintFont;
             tm.font = font;
             tm.text = text;
             tm.fontSize = 64;

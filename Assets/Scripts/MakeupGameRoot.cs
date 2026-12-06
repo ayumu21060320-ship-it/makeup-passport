@@ -18,6 +18,8 @@ namespace Makeup
         public PhotoBooth photoBooth;
         [Tooltip("「審査へ送る」のあとの演出（空なら結果の窓だけ出す）")]
         public InspectionSequence inspection;
+        [Tooltip("場面ごとの明かり（メイク中は暗い裏部屋の電球、審査の場面は明るい光）")]
+        public LightingRig lighting;
         public int undoCount = 20;
 
         [Header("一致度判定")]
@@ -56,6 +58,7 @@ namespace Makeup
 
         void Start()
         {
+            if (lighting != null) lighting.SetMode(LightingRig.Mode.Makeup);
             faceModel.Setup();
             RectInt crop = faceModel.CropTexels; // テクスチャの中で塗る範囲（仮の頭は全体、本物のモデルは頭の部分）
             int w = crop.width, h = crop.height;
@@ -126,9 +129,17 @@ namespace Makeup
             // 画面部品に渡す
             paintView.Bind(Document, Tools, Brush, faceModel);
             toolbar.Bind(Tools, Kit);
-            // 化粧品を選んだら、その場所にカメラを寄せる（口紅なら唇）
-            Kit.Changed += () => paintView.FocusOn(Kit.Current.area);
-            paintView.FocusOn(Kit.Current.area);
+            // 化粧品を押したら、その場所にカメラを寄せる（口紅なら唇）。最初は座っている上半身の全体を映しておく
+            int lastCosmetic = Kit.CurrentIndex;
+            Kit.Changed += () =>
+            {
+                if (Kit.CurrentIndex == lastCosmetic) return; // 色を変えただけなら寄らない
+                lastCosmetic = Kit.CurrentIndex;
+                paintView.FocusOn(Kit.Current.area);
+            };
+            foreach (var b in toolbar.cosmeticButtons)
+                b.onClick.AddListener(() => paintView.FocusOn(Kit.Current.area)); // 選んでいる化粧品をもう一度押しても寄る
+            paintView.SetFocusArea(Kit.Current.area);
             brushSettingsUI.Bind(Brush);
             shadePalette.Bind(Kit);
             layerPanel.Bind(Document);
@@ -237,7 +248,8 @@ namespace Makeup
                 result = Judge.EvaluateTexture(Document.Stack.GetCompositeImage(), Request.targetPixels, Document.Width, Document.Height, judgeRegions);
             }
 
-            // 審査の場面へ（合格ならゲートへ、不合格なら水をかけられて失敗）
+            // 審査の場面へ（合格ならゲートへ、不合格なら水をかけられて失敗）。審査場は明るい光
+            if (inspection != null && lighting != null) lighting.SetMode(LightingRig.Mode.Daylight);
             if (inspection != null) inspection.Play(result, faceModel, Document, paintView, passportPhotoTexture);
             else OnFinished(result);
         }

@@ -97,6 +97,16 @@ namespace Makeup
         /// <summary>顔の下（あご側）の向き（塗る画像の中の向き。y は上向き）。水で化粧が流れる向き</summary>
         public Vector2 DownInDocument => IsPlaceholder ? new Vector2(0f, -1f) : MakeHumanFaceLayout.DownDirection;
 
+        /// <summary>本物のモデル：椅子に座らせる仕組み（骨の名前が合わないモデルでは null。そのときは立ったまま）</summary>
+        public SeatedPose Seat { get; private set; }
+
+        /// <summary>本物のモデル：座っている椅子（顔を回すと一緒に回る）と、まわりの部屋</summary>
+        public GameObject Chair { get; private set; }
+        public GameObject Room { get; private set; }
+
+        Vector3[] standingVertices; // 座らせる前（立った姿）の体の頂点。審査の場面で歩くときに使う
+        Vector3[] standingNormals;
+
         // 本物のモデル：演出で全身を使うときの、元の大きさと向き
         Vector3 originalScale;
         Quaternion cutsceneRotation;
@@ -110,12 +120,25 @@ namespace Makeup
             if (faceRenderer == null) faceRenderer = GetComponentInChildren<Renderer>();
 
             Mesh mesh;
+            // 本物のモデルは、メイクのあいだ椅子に座らせる（脚と腕の骨を曲げてから、体の形を写し取る）
+            if (!IsPlaceholder) Seat = SeatedPose.TryCreate(transform);
+
             if (faceRenderer is SkinnedMeshRenderer skinned)
             {
                 // 骨で動くモデルは、今のポーズの形を写し取り、骨で動かない普通のメッシュに置き換える。
                 // テープで頂点を動かすため（骨で動くメッシュのままだと、動かした頂点が骨の計算で上書きされる）。
                 // 顔のモデルは歩くときも腕や足を動かさない（全身ごと動かす）ので、これで困らない
                 mesh = new Mesh { name = "FaceMesh" };
+                if (Seat != null)
+                {
+                    // 立った姿の形も控えておく（審査の場面で歩くときに戻すため）。背骨と頭は動かさないので、頭の形は同じ
+                    var standing = new Mesh();
+                    skinned.BakeMesh(standing);
+                    standingVertices = standing.vertices;
+                    standingNormals = standing.normals;
+                    Destroy(standing);
+                    Seat.Apply(transform.up);
+                }
                 skinned.BakeMesh(mesh);
                 var materials = skinned.sharedMaterials;
                 var go = skinned.gameObject;
@@ -150,6 +173,11 @@ namespace Makeup
             {
                 FixCutoutMaterials();
                 PlaceFaceForEditing();
+                if (Seat != null)
+                {
+                    Chair = BarberChair.BuildChair(this);
+                    Room = BarberChair.BuildRoom(this);
+                }
             }
             FrontRotation = transform.localRotation;
         }
@@ -293,11 +321,37 @@ namespace Makeup
         /// </summary>
         public Transform AttachForCutscene(Transform parent)
         {
+            SetEnvironmentVisible(false);
+            StandUp();
             transform.SetParent(parent, false);
             transform.localPosition = Vector3.zero;
             transform.localRotation = cutsceneRotation;
             transform.localScale = originalScale;
             return FacePoint;
+        }
+
+        /// <summary>椅子と部屋を見せるか（パスポートの写真を撮るとき・審査の場面では隠す）</summary>
+        public void SetEnvironmentVisible(bool visible)
+        {
+            if (Chair != null) Chair.SetActive(visible);
+            if (Room != null) Room.SetActive(visible);
+        }
+
+        /// <summary>
+        /// 座った姿から立った姿に戻す（審査の場面で歩くため）。
+        /// 体の形は、立った姿の形に「テープで動かした分」を足したものにする（頭の形は座っていても同じなので、そのまま移せる）
+        /// </summary>
+        void StandUp()
+        {
+            if (Seat == null || standingVertices == null || Deformer == null) return;
+            Seat.Restore();
+            var now = Deformer.Vertices;
+            var v = new Vector3[standingVertices.Length];
+            for (int i = 0; i < v.Length; i++) v[i] = standingVertices[i] + (now[i] - baseVertices[i]);
+            var mesh = Deformer.Mesh;
+            mesh.vertices = v;
+            if (standingNormals != null && standingNormals.Length == v.Length) mesh.normals = standingNormals;
+            mesh.RecalculateBounds();
         }
 
         // ---------------- 塗る画像 ----------------

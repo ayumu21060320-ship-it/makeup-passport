@@ -9,7 +9,8 @@ namespace Makeup
     /// - 顔を映すカメラの絵を RawImage に出す
     /// - 左ボタン（指）で塗る：押した所から顔に向けて線を飛ばし、当たった所のテクスチャに塗る（ISurfaceMapper）
     /// - 右ボタンのドラッグ、または「左へ」「正面」「右へ」のボタンで顔を左右に回す
-    /// - 化粧品を選ぶと、その場所（口紅なら唇）にカメラがなめらかに寄る（FocusOn）
+    /// - 最初は座っている依頼人の上半身が映る（全体）。化粧品を押すと、その場所（口紅なら唇）にカメラがなめらかに寄る（FocusOn）。
+    ///   「全体」のボタンで、また上半身が映るように戻る
     /// - LateUpdate で、変わった範囲だけ合成し直して顔のテクスチャに反映する
     ///
     /// 道具に渡す座標（viewPos）は、顔を映している画像（viewTexture）のピクセル座標。
@@ -28,12 +29,20 @@ namespace Makeup
         [Tooltip("顔を回すボタン（無くても動く）")]
         public Button turnLeftButton, frontButton, turnRightButton;
 
+        [Tooltip("上半身の全体を映すボタン（無くても動く）")]
+        public Button wholeBodyButton;
+
+        [Tooltip("全体を映すとき、カメラが向く先（頭の真ん中が 0,0,0。下がマイナス）")]
+        public Vector3 overviewLookAt = new Vector3(0f, -2.6f, 0f);
+        [Tooltip("全体を映すときの画角（度）。大きいほど広く映る")]
+        public float overviewFieldOfView = 32f;
+
         [Tooltip("右ドラッグ 1 ピクセルで回る角度")]
         public float rotateSpeed = 0.4f;
         [Tooltip("左右に回せる最大の角度")]
         public float maxYaw = 80f;
-        [Tooltip("顔を映す画像の解像度")]
-        public int viewResolution = 1024;
+        [Tooltip("顔を映す画像の横の解像度（縦は表示する枠の形に合わせる）")]
+        public int viewResolution = 1920;
 
         RawImage image;
         RenderTexture viewTexture;
@@ -56,6 +65,7 @@ namespace Makeup
         Quaternion baseCameraRotation;   // 顔全体を映すときの向き
         float baseFieldOfView;           // 顔全体を映すときの画角
         PaintArea focusArea = PaintArea.Skin;
+        bool overview = true;            // 上半身の全体を映しているか（化粧品を押すと顔に寄る）
 
         /// <summary>今の顔のテクスチャ（審査の写真を撮るときに使う）</summary>
         public Texture2D CompositeTexture => compositeTexture;
@@ -68,7 +78,10 @@ namespace Makeup
             this.model = model;
 
             image = GetComponent<RawImage>();
-            viewTexture = new RenderTexture(viewResolution, viewResolution, 24) { name = "FaceView" };
+            // 映す画像は、表示する枠と同じ縦横の比にする（画面いっぱいに出すため）
+            Rect frame = image.rectTransform.rect;
+            int viewHeight = frame.width > 1f ? Mathf.Max(16, Mathf.RoundToInt(viewResolution * frame.height / frame.width)) : viewResolution;
+            viewTexture = new RenderTexture(viewResolution, viewHeight, 24) { name = "FaceView" };
             viewCamera.targetTexture = viewTexture;
             baseCameraRotation = viewCamera.transform.rotation;
             baseFieldOfView = viewCamera.fieldOfView;
@@ -98,6 +111,8 @@ namespace Makeup
             if (turnLeftButton != null) turnLeftButton.onClick.AddListener(() => SetYaw(yaw + 30f));
             if (frontButton != null) frontButton.onClick.AddListener(() => SetYaw(0f));
             if (turnRightButton != null) turnRightButton.onClick.AddListener(() => SetYaw(yaw - 30f));
+            if (wholeBodyButton != null) wholeBodyButton.onClick.AddListener(ShowWholeBody);
+            if (model.Seat == null) overview = false; // 座らせられないモデル（仮の頭など）は、ずっと顔を映す
         }
 
         void OnDestroy()
@@ -247,7 +262,20 @@ namespace Makeup
         // ---------------- カメラを寄せる ----------------
 
         /// <summary>その場所にカメラを寄せる（肌全体なら顔全体に戻す）。実際の動きは Update でなめらかに行う</summary>
-        public void FocusOn(PaintArea area) => focusArea = area;
+        public void FocusOn(PaintArea area)
+        {
+            focusArea = area;
+            overview = false;
+        }
+
+        /// <summary>寄る先だけを決めて、今の映し方（全体のまま）は変えない（最初の化粧品を決めるとき用）</summary>
+        public void SetFocusArea(PaintArea area) => focusArea = area;
+
+        /// <summary>上半身の全体を映す</summary>
+        public void ShowWholeBody()
+        {
+            if (model != null && model.Seat != null) overview = true;
+        }
 
         void Update()
         {
@@ -255,7 +283,12 @@ namespace Makeup
 
             Quaternion targetRotation = baseCameraRotation;
             float targetFov = baseFieldOfView;
-            if (model.TryGetFocus(focusArea, out Vector3 point, out float zoom))
+            if (overview)
+            {
+                targetRotation = Quaternion.LookRotation(overviewLookAt - viewCamera.transform.position, Vector3.up);
+                targetFov = overviewFieldOfView;
+            }
+            else if (model.TryGetFocus(focusArea, out Vector3 point, out float zoom))
             {
                 // カメラの位置はそのままで、寄る先の方を向いて、画角を狭くする（＝大きく見える）
                 targetRotation = Quaternion.LookRotation(point - viewCamera.transform.position, Vector3.up);

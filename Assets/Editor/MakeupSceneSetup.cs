@@ -19,16 +19,8 @@ namespace Makeup.EditorTools
     {
         const string ScenePath = "Assets/Scenes/Makeup.unity";
 
-        // 画面の区切り（1920x1080 基準のピクセル）
-        const float Margin = 16f;      // 画面のふちとの間
-        const float Gap = 14f;         // 枠どうしの間
-        const float TopBarH = 72f;
-        const float BottomBarH = 180f;
-        const float ToolbarW = 210f;
-        const float RightPanelW = 480f;
-        const float FaceSize = 760f;
-        // 上のバーの下からの、枠の並ぶ範囲
-        const float ContentTop = TopBarH + Gap;
+        // 画面の配置（1920x1080 基準のピクセル）。3D の部屋が画面いっぱいに映り、文字はその上に浮かぶ
+        const float Edge = 48f;        // 画面のふちとの間
 
         [MenuItem("Tools/Setup Makeup Scene")]
         public static void Setup()
@@ -47,19 +39,17 @@ namespace Makeup.EditorTools
             var root = new GameObject("MakeupGame").AddComponent<MakeupGameRoot>();
 
             // 3D の顔・光・顔を映すカメラ・審査の写真を撮るカメラ
-            CreateLight();
+            root.lighting = CreateLights();
             root.faceModel = CreateFaceModel();
             var viewCamera = CreateViewCamera();
             root.photoBooth = CreatePhotoBooth();
+            root.photoBooth.lighting = root.lighting;
 
             // メイク画面の UI は EditUI にまとめる（審査の演出のあいだは丸ごと隠す）
             var editUI = UIFactory.Stretch(UIFactory.CreateRect("EditUI", canvas));
-            var bg = UIFactory.CreatePanel("Background", editUI, UIFactory.BackgroundColor);
-            UIFactory.Stretch(bg.rectTransform);
-            bg.raycastTarget = false;
 
             root.paintView = BuildFaceView(editUI, viewCamera);
-            root.topBar = BuildTopBar(editUI);
+            root.topBar = BuildTopBar(editUI, root.paintView);
             root.toolbar = BuildToolbar(editUI);
             BuildRightPanel(editUI, out root.passportView, out root.passportCard, out root.layerPanel);
             BuildBottomBar(editUI, out root.shadePalette, out root.brushSettingsUI, out root.submitButton);
@@ -95,20 +85,49 @@ namespace Makeup.EditorTools
 
         const string FaceMaterialPath = "Assets/Materials/FaceSkin.mat";
 
-        static void CreateLight()
+        /// <summary>
+        /// 明かりを作る。
+        /// - メイク中：暗い裏部屋。顔の左斜め上・手前の電球 1 つ（暖かい色）と、右からのとても弱い青白い光だけ
+        /// - 写真と審査の場面：斜め上・やや右からの明るい光（今までの光）
+        /// どちらを点けるかは LightingRig が切り替える。強さは LightingRig と各 Light の Inspector で調整できる
+        /// </summary>
+        static LightingRig CreateLights()
         {
-            // 斜め上・やや右から当てる光（審査の写真も同じ光で撮る）。
-            // 真正面から強く当てると顔が白く飛び、テカりも目立って見づらいので、角度をつけて弱めにする
-            var light = new GameObject("Directional Light").AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.intensity = 0.85f;
-            light.shadows = LightShadows.None;
-            light.transform.rotation = Quaternion.Euler(35f, -30f, 0f);
+            var rig = new GameObject("Lighting").AddComponent<LightingRig>();
 
-            // まわりからの弱い光（影の側が真っ黒にならないように）
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.38f, 0.38f, 0.38f, 1f);
+            // 写真と審査の場面の光
+            var day = new GameObject("Daylight").AddComponent<Light>();
+            day.transform.SetParent(rig.transform, false);
+            day.type = LightType.Directional;
+            day.intensity = 0.85f;
+            day.shadows = LightShadows.None;
+            day.transform.rotation = Quaternion.Euler(35f, -30f, 0f);
+
+            // メイク中の電球（頭の真ん中が 0,0,0。頭の高さが 1.9 なので、1 ≒ 12cm）
+            var lamp = new GameObject("Lamp").AddComponent<Light>();
+            lamp.transform.SetParent(rig.transform, false);
+            lamp.type = LightType.Point;
+            lamp.transform.position = new Vector3(-2.2f, 5.0f, -4.2f);
+            lamp.range = 30f;
+            lamp.intensity = 2.2f;
+            lamp.color = new Color(1f, 0.84f, 0.66f);
+            lamp.shadows = LightShadows.Soft;
+            lamp.shadowStrength = 0.7f;
+
+            // 顔の反対側が真っ黒にならないための、とても弱い補助の光
+            var fill = new GameObject("Fill").AddComponent<Light>();
+            fill.transform.SetParent(rig.transform, false);
+            fill.type = LightType.Directional;
+            fill.intensity = 0.18f;
+            fill.color = new Color(0.70f, 0.80f, 1f);
+            fill.shadows = LightShadows.None;
+            fill.transform.rotation = Quaternion.Euler(10f, -70f, 0f);
+
+            rig.daylightLights = new[] { day };
+            rig.makeupLights = new[] { lamp, fill };
             RenderSettings.skybox = null;
+            rig.SetMode(LightingRig.Mode.Makeup);
+            return rig;
         }
 
         static FaceModel CreateFaceModel()
@@ -180,12 +199,12 @@ namespace Makeup.EditorTools
         static Camera CreateViewCamera()
         {
             var cam = new GameObject("FaceViewCamera").AddComponent<Camera>();
-            cam.fieldOfView = 25f;
+            cam.fieldOfView = 9f; // 顔に寄ったときの画角。全体を映すときは ModelPaintView が広げる
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 50f;
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = UIFactory.PanelColor; // まわりの枠と同じ色にして、顔だけが浮いて見えるように
-            cam.transform.position = new Vector3(0f, 0.05f, -5f);
+            cam.backgroundColor = new Color(0.01f, 0.01f, 0.01f, 1f); // 部屋の奥の闇
+            cam.transform.position = new Vector3(0f, 0.05f, -14f); // 遠くから狭い画角で映す（ゆがみが少ない。座った全身も入る）
             cam.depth = -10; // 画面全体のカメラより先に描く
             return cam;
         }
@@ -240,122 +259,99 @@ namespace Makeup.EditorTools
             return (RectTransform)go.transform;
         }
 
-        // ---------------- 中央：顔の表示 ----------------
+        // ---------------- 画面いっぱい：部屋と依頼人の表示 ----------------
 
         static ModelPaintView BuildFaceView(RectTransform canvas, Camera viewCamera)
         {
-            var area = UIFactory.CreateFrame("FaceArea", canvas);
-            UIFactory.Place(area.rectTransform, Vector2.zero, Vector2.one,
-                new Vector2(Margin + ToolbarW + Gap, Margin + BottomBarH + Gap), new Vector2(-(Margin + RightPanelW + Gap), -ContentTop));
-            area.raycastTarget = false;
-
-            var face = UIFactory.CreateRawImage("FaceView", area.transform);
-            face.rectTransform.anchorMin = face.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            face.rectTransform.sizeDelta = new Vector2(FaceSize, FaceSize);
-            face.color = new Color(0.3f, 0.3f, 0.3f, 1f); // 再生するまでは灰色の四角
+            var face = UIFactory.CreateRawImage("FaceView", canvas);
+            UIFactory.Stretch(face.rectTransform);
+            face.color = new Color(0.05f, 0.05f, 0.05f, 1f); // 再生するまでは暗い四角
             var view = face.gameObject.AddComponent<ModelPaintView>();
             view.viewCamera = viewCamera;
 
             view.brushCursor = UIFactory.CreateRawImage("BrushCursor", face.transform);
             view.brushCursor.raycastTarget = false;
-
-            // 顔を回すボタン（顔の左上に横に並べる）
-            view.turnLeftButton = TurnButton(area.transform, UIFactory.Icons.TurnLeft, "左へ", 0);
-            view.frontButton = TurnButton(area.transform, UIFactory.Icons.Face, "正面", 1);
-            view.turnRightButton = TurnButton(area.transform, UIFactory.Icons.TurnRight, "右へ", 2);
-
-            var hint = UIFactory.CreateCaption("Hint", area.transform, "右ドラッグでも回せます", 14);
-            UIFactory.PlaceTopLeft(hint.rectTransform, 16, 62, 260, 20);
             return view;
         }
 
-        static Button TurnButton(Transform parent, string icon, string label, int index)
-        {
-            var b = UIFactory.CreateIconButton(label, parent, icon, label, 15);
-            UIFactory.PlaceTopLeft((RectTransform)b.transform, 16 + index * 108, 16, 100, 38);
-            UnityEngine.Object.DestroyImmediate(b.transform.Find("SelectBar").gameObject); // 回すボタンには選択の印はいらない
-            return b;
-        }
+        // ---------------- 上：残り時間・所持金（左上）と、操作のボタン（上の真ん中） ----------------
 
-        // ---------------- 上：元に戻す・やり直し・全消去・所持金・残り時間 ----------------
-
-        static TopBarUI BuildTopBar(RectTransform canvas)
+        static TopBarUI BuildTopBar(RectTransform canvas, ModelPaintView view)
         {
             var bar = UIFactory.CreateRect("TopBar", canvas);
-            UIFactory.Place(bar, new Vector2(0, 1), Vector2.one, new Vector2(Margin, -TopBarH), new Vector2(-Margin, 0));
+            UIFactory.Stretch(bar);
             var ui = bar.gameObject.AddComponent<TopBarUI>();
 
-            // 下のふちの赤い線
-            var line = UIFactory.CreatePanel("RedLine", bar, UIFactory.AccentColor);
-            UIFactory.Place(line.rectTransform, Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, 3));
-            line.raycastTarget = false;
+            // 左上：残り時間（赤く光る数字）と所持金
+            var timeLabel = UIFactory.CreateText("TimeLabel", bar, "残り時間", 16, TextAnchor.MiddleLeft);
+            timeLabel.color = new Color(0.55f, 0.15f, 0.18f);
+            UIFactory.PlaceTopLeft(timeLabel.rectTransform, Edge, 30, 200, 22);
+            ui.timerText = UIFactory.CreateText("Timer", bar, "05:00", 76, TextAnchor.MiddleLeft);
+            ui.timerText.color = UIFactory.AccentLightColor;
+            var glow = ui.timerText.gameObject.AddComponent<Outline>(); // 光っているように、ふちをにじませる
+            glow.effectColor = new Color(1f, 0.1f, 0.2f, 0.25f);
+            glow.effectDistance = new Vector2(2, -2);
+            UIFactory.PlaceTopLeft(ui.timerText.rectTransform, Edge - 4, 50, 320, 84);
+            var moneyLabel = UIFactory.CreateText("MoneyLabel", bar, "所持金", 22, TextAnchor.MiddleLeft);
+            moneyLabel.color = UIFactory.DimTextColor;
+            UIFactory.PlaceTopLeft(moneyLabel.rectTransform, Edge, 142, 90, 32);
+            ui.moneyText = UIFactory.CreateText("Money", bar, "¥0", 28, TextAnchor.MiddleLeft);
+            ui.moneyText.font = UIFactory.NumberFont;
+            UIFactory.PlaceTopLeft(ui.moneyText.rectTransform, Edge + 82, 142, 240, 32);
 
-            ui.undoButton = TopButton(bar, UIFactory.Icons.Undo, "元に戻す", 0, 150);
-            ui.redoButton = TopButton(bar, UIFactory.Icons.Redo, "やり直し", 160, 150);
-            ui.clearButton = TopButton(bar, UIFactory.Icons.Clean, "この化粧を落とす", 320, 210);
-
-            var title = UIFactory.CreateHeading("Title", bar, "メイク編集", 30);
-            UIFactory.Place(title.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 1), new Vector2(-200, 6), new Vector2(200, 0));
-
-            // 右：「所持金 ¥12,000」「残り 04:13」。数字はタイプライター風の字で赤く
-            ui.timerText = NumberText(bar, "Timer", "05:00", -10, 110);
-            var timeLabel = UIFactory.CreateCaption("TimeLabel", bar, "残り", 16, TextAnchor.MiddleRight);
-            UIFactory.Place(timeLabel.rectTransform, new Vector2(1, 0), Vector2.one, new Vector2(-170, 6), new Vector2(-124, 0));
-            ui.moneyText = NumberText(bar, "Money", "¥0", -200, 190);
-            var moneyLabel = UIFactory.CreateCaption("MoneyLabel", bar, "所持金", 16, TextAnchor.MiddleRight);
-            UIFactory.Place(moneyLabel.rectTransform, new Vector2(1, 0), Vector2.one, new Vector2(-470, 6), new Vector2(-396, 0));
+            // 上の真ん中：元に戻す・やり直し・この化粧を落とす ／ 顔を回す・全体
+            float x = 600f;
+            ui.undoButton = TopButton(bar, UIFactory.Icons.Undo, "元に戻す", ref x, 150);
+            ui.redoButton = TopButton(bar, UIFactory.Icons.Redo, "やり直し", ref x, 150);
+            ui.clearButton = TopButton(bar, UIFactory.Icons.Clean, "この化粧を落とす", ref x, 230);
+            x += 40f;
+            view.turnLeftButton = TopButton(bar, UIFactory.Icons.TurnLeft, "左へ", ref x, 110);
+            view.frontButton = TopButton(bar, UIFactory.Icons.Face, "正面", ref x, 110);
+            view.turnRightButton = TopButton(bar, UIFactory.Icons.TurnRight, "右へ", ref x, 110);
+            view.wholeBodyButton = TopButton(bar, UIFactory.Icons.Person, "全体", ref x, 110);
+            var hint = UIFactory.CreateText("Hint", bar, "右ドラッグでも回せる", 14, TextAnchor.MiddleLeft);
+            hint.color = UIFactory.SubTextColor;
+            UIFactory.PlaceTopLeft(hint.rectTransform, 1080, 76, 300, 20);
             return ui;
         }
 
-        static Text NumberText(Transform parent, string name, string text, float right, float width)
+        static Button TopButton(Transform parent, string icon, string label, ref float x, float width)
         {
-            var t = UIFactory.CreateText(name, parent, text, 30, TextAnchor.MiddleRight);
-            t.font = UIFactory.NumberFont;
-            t.color = UIFactory.AccentLightColor;
-            UIFactory.Place(t.rectTransform, new Vector2(1, 0), Vector2.one, new Vector2(right - width, 6), new Vector2(right, 0));
-            return t;
-        }
-
-        static Button TopButton(Transform parent, string icon, string label, float x, float width)
-        {
-            var b = UIFactory.CreateIconButton(label, parent, icon, label, 17);
-            UIFactory.Place((RectTransform)b.transform, new Vector2(0, 0), new Vector2(0, 1), new Vector2(x, 14), new Vector2(x + width, -8));
-            UnityEngine.Object.DestroyImmediate(b.transform.Find("SelectBar").gameObject);
+            var b = UIFactory.CreateFloatingButton(label, parent, icon, label, 18);
+            UIFactory.PlaceTopLeft((RectTransform)b.transform, x, 36, width, 36);
+            x += width + 6f;
             return b;
         }
 
-        // ---------------- 左：ツールバー ----------------
+        // ---------------- 左：化粧品と道具の一覧 ----------------
 
         static ToolbarUI BuildToolbar(RectTransform canvas)
         {
-            var bar = UIFactory.CreateFrame("Toolbar", canvas);
-            UIFactory.Place(bar.rectTransform, Vector2.zero, new Vector2(0, 1), new Vector2(Margin, Margin), new Vector2(Margin + ToolbarW, -ContentTop));
+            var bar = UIFactory.CreateRect("Toolbar", canvas);
+            UIFactory.Stretch(bar);
             var ui = bar.gameObject.AddComponent<ToolbarUI>();
 
-            const float step = 49f, height = 44f; // 化粧品 13 個＋道具 5 個が入るように詰める
-            const float pad = 10f;
-            float y = 8f;
+            const float step = 32f, height = 30f, width = 300f;
+            float y = 214f;
 
-            // 上：化粧品（塗る順番どおり）
-            var cap = UIFactory.CreateCaption("CosmeticsCaption", bar.transform, "化粧品", 13);
-            UIFactory.PlaceTopLeft(cap.rectTransform, pad + 4, y, 120, 20);
-            y += 22f;
+            // 化粧品（塗る順番どおり）
+            Caption(bar, "化粧品", Edge, y);
+            y += 26f;
             var cosmetics = CosmeticCatalog.CreateDefault();
             ui.cosmeticButtons = new Button[cosmetics.Count];
             for (int i = 0; i < cosmetics.Count; i++)
             {
                 string label = CosmeticCatalog.ShortName(cosmetics[i].name);
-                var b = UIFactory.CreateIconButton(label, bar.transform, UIFactory.CosmeticIcon(cosmetics[i].name), label, 16);
-                UIFactory.PlaceTopLeft((RectTransform)b.transform, pad, y, ToolbarW - pad * 2, height);
+                var b = UIFactory.CreateFloatingButton(label, bar, UIFactory.CosmeticIcon(cosmetics[i].name), label, 21);
+                UIFactory.PlaceTopLeft((RectTransform)b.transform, Edge - 4, y, width, height);
                 ui.cosmeticButtons[i] = b;
                 y += step;
             }
 
-            // 下：道具（ぼかしはまだ作っていないので押せない）
-            y += 4f;
-            cap = UIFactory.CreateCaption("ToolsCaption", bar.transform, "道具", 13);
-            UIFactory.PlaceTopLeft(cap.rectTransform, pad + 4, y, 120, 20);
-            y += 22f;
+            // 道具（ぼかしはまだ作っていないので押せない）
+            y += 12f;
+            Caption(bar, "道具", Edge, y);
+            y += 26f;
             var tools = new (ToolType type, string label)[]
             {
                 (ToolType.Eraser, "メイク落とし"), (ToolType.Eyedropper, "スポイト"),
@@ -364,8 +360,8 @@ namespace Makeup.EditorTools
             var list = new List<ToolbarUI.ToolButton>();
             foreach (var t in tools)
             {
-                var b = UIFactory.CreateIconButton(t.label, bar.transform, UIFactory.ToolIcon(t.type), t.label, 16);
-                UIFactory.PlaceTopLeft((RectTransform)b.transform, pad, y, ToolbarW - pad * 2, height);
+                var b = UIFactory.CreateFloatingButton(t.label, bar, UIFactory.ToolIcon(t.type), t.label, 21);
+                UIFactory.PlaceTopLeft((RectTransform)b.transform, Edge - 4, y, width, height);
                 list.Add(new ToolbarUI.ToolButton { tool = t.type, button = b });
                 y += step;
             }
@@ -373,144 +369,156 @@ namespace Makeup.EditorTools
             return ui;
         }
 
-        // ---------------- 右：お手本の写真（上）とレイヤーパネル（下） ----------------
+        /// <summary>小さな見出し（字の間を空けた、薄い色の文字）</summary>
+        static Text Caption(Transform parent, string text, float x, float y, float width = 300, TextAnchor align = TextAnchor.MiddleLeft)
+        {
+            var t = UIFactory.CreateText("Caption_" + text, parent, text, 14, align);
+            t.color = UIFactory.SubTextColor;
+            UIFactory.PlaceTopLeft(t.rectTransform, x, y, width, 22);
+            return t;
+        }
+
+        // ---------------- 右：お手本の写真（右上）と、塗った物の一覧 ----------------
 
         static void BuildRightPanel(RectTransform canvas, out PassportView passport, out PassportCardUI card, out LayerPanelUI layers)
         {
-            var panel = UIFactory.CreateFrame("RightPanel", canvas);
-            UIFactory.Place(panel.rectTransform, new Vector2(1, 0), Vector2.one,
-                new Vector2(-(Margin + RightPanelW), Margin + BottomBarH + Gap), new Vector2(-Margin, -ContentTop));
-            const float W = RightPanelW;
+            var panel = UIFactory.CreateRect("RightPanel", canvas);
+            UIFactory.Stretch(panel);
 
-            // 上：お手本（似せる顔の写真だけ。名前などの欄は依頼の画面と審査の場面に出す）。
-            // 机に置いた書類の写真のように、紙のふちを付けて少し傾け、下に赤く「CONFIDENTIAL（機密）」
-            var title = UIFactory.CreateCaption("Title", panel.transform, "お手本（この顔に似せる）", 14);
-            UIFactory.PlaceTopLeft(title.rectTransform, 18, 12, 300, 22);
+            // お手本：テープで留めた写真。少し傾け、下に赤く「CONFIDENTIAL」。上に「この顔にしろ」
+            const float photoX = 1920f - Edge - 300f;
+            var title = UIFactory.CreateText("Title", panel, "この顔にしろ", 18, TextAnchor.MiddleLeft);
+            title.color = UIFactory.DimTextColor;
+            UIFactory.PlaceTopLeft(title.rectTransform, photoX, 36, 300, 26);
 
-            var paper = UIFactory.CreatePanel("PhotoPaper", panel.transform, UIFactory.PaperColor);
-            paper.rectTransform.anchorMin = paper.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            paper.rectTransform.sizeDelta = new Vector2(284, 324);
-            paper.rectTransform.anchoredPosition = new Vector2(0, -44 - 162);
-            paper.rectTransform.localRotation = Quaternion.Euler(0, 0, 1.5f);
+            var paper = UIFactory.CreatePanel("PhotoPaper", panel, new Color(0.80f, 0.76f, 0.66f, 1f));
+            UIFactory.PlaceTopLeft(paper.rectTransform, photoX, 74, 290, 330);
+            paper.rectTransform.localRotation = Quaternion.Euler(0, 0, -3f);
             paper.raycastTarget = false;
             var shadow = paper.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0, 0, 0, 0.8f);
-            shadow.effectDistance = new Vector2(6, -8);
+            shadow.effectColor = new Color(0, 0, 0, 0.9f);
+            shadow.effectDistance = new Vector2(8, -12);
 
             var photo = UIFactory.CreateRawImage("TargetPhoto", paper.transform);
-            UIFactory.Place(photo.rectTransform, Vector2.zero, Vector2.one, new Vector2(12, 44), new Vector2(-12, -12));
+            UIFactory.Place(photo.rectTransform, Vector2.zero, Vector2.one, new Vector2(12, 46), new Vector2(-12, -12));
             photo.color = new Color(0.3f, 0.3f, 0.3f, 1f);
             passport = photo.gameObject.AddComponent<PassportView>(); // 押すと拡大（スポイトのときは色を拾う）
 
             var stamp = UIFactory.CreateText("Confidential", paper.transform, "CONFIDENTIAL", 20);
             stamp.font = UIFactory.NumberFont;
-            stamp.color = UIFactory.AccentColor;
-            UIFactory.Place(stamp.rectTransform, Vector2.zero, new Vector2(1, 0), new Vector2(0, 6), new Vector2(0, 40));
+            stamp.color = new Color(0.62f, 0.06f, 0.12f);
+            UIFactory.Place(stamp.rectTransform, Vector2.zero, new Vector2(1, 0), new Vector2(0, 8), new Vector2(0, 42));
 
-            var hint = UIFactory.CreateCaption("Hint", panel.transform, "押すと大きく表示（スポイトのときは色を拾う）", 13, TextAnchor.MiddleCenter);
-            UIFactory.PlaceTopLeft(hint.rectTransform, 0, 382, W, 20);
+            var tape = UIFactory.CreatePanel("Tape", paper.transform, new Color(0.85f, 0.82f, 0.70f, 0.55f));
+            tape.raycastTarget = false;
+            tape.rectTransform.anchorMin = tape.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            tape.rectTransform.sizeDelta = new Vector2(110, 30);
+            tape.rectTransform.anchoredPosition = new Vector2(-10, 0);
+            tape.rectTransform.localRotation = Quaternion.Euler(0, 0, 5f);
+
+            var hint = UIFactory.CreateText("Hint", panel, "押すと大きく見られる", 14, TextAnchor.MiddleLeft);
+            hint.color = UIFactory.SubTextColor;
+            UIFactory.PlaceTopLeft(hint.rectTransform, photoX, 420, 300, 20);
             card = null;
 
-            // 下：化粧ごとの表示（レイヤーは化粧品ごとに自動で分かれる）。2列に並べる
-            var bottom = UIFactory.CreateRect("LayerPanel", panel.transform);
-            UIFactory.Place(bottom, Vector2.zero, Vector2.one, new Vector2(14, 12), new Vector2(-14, -412));
-            layers = bottom.gameObject.AddComponent<LayerPanelUI>();
+            // 塗った物（レイヤーは化粧品ごとに自動で分かれる）
+            var box = UIFactory.CreateRect("LayerPanel", panel);
+            UIFactory.PlaceTopLeft(box, 1920f - Edge - 320f, 470, 320, 400);
+            layers = box.gameObject.AddComponent<LayerPanelUI>();
 
-            var sep = UIFactory.CreatePanel("Separator", bottom, UIFactory.LineColor);
-            UIFactory.Place(sep.rectTransform, new Vector2(0, 1), Vector2.one, new Vector2(0, -1), Vector2.zero);
-            sep.raycastTarget = false;
-
-            var header = UIFactory.CreateCaption("Header", bottom, "化粧ごとの表示", 14);
-            UIFactory.PlaceTopLeft(header.rectTransform, 4, 8, 200, 22);
-
-            var opLabel = UIFactory.CreateCaption("OpacityLabel", bottom, "濃さ", 14);
-            UIFactory.PlaceTopLeft(opLabel.rectTransform, 190, 8, 50, 22);
-            layers.opacitySlider = UIFactory.CreateSlider("OpacitySlider", bottom, 0, 100, 100);
-            UIFactory.PlaceTopLeft((RectTransform)layers.opacitySlider.transform, 236, 8, 150, 22);
-            layers.opacityValue = UIFactory.CreateText("OpacityValue", bottom, "100 %", 16, TextAnchor.MiddleRight);
+            Caption(box, "塗った物", 0, 0, 120);
+            var opLabel = UIFactory.CreateText("OpacityLabel", box, "濃さ", 14, TextAnchor.MiddleLeft);
+            opLabel.color = UIFactory.SubTextColor;
+            UIFactory.PlaceTopLeft(opLabel.rectTransform, 110, 0, 40, 22);
+            layers.opacitySlider = UIFactory.CreateSlider("OpacitySlider", box, 0, 100, 100);
+            UIFactory.PlaceTopLeft((RectTransform)layers.opacitySlider.transform, 150, 0, 110, 22);
+            layers.opacityValue = UIFactory.CreateText("OpacityValue", box, "100 %", 16, TextAnchor.MiddleRight);
             layers.opacityValue.font = UIFactory.NumberFont;
-            UIFactory.PlaceTopLeft(layers.opacityValue.rectTransform, 386, 8, 64, 22);
+            UIFactory.PlaceTopLeft(layers.opacityValue.rectTransform, 262, 0, 58, 22);
 
-            var list = UIFactory.CreateRect("Rows", bottom);
-            UIFactory.Place(list, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0, -38));
-            var grid = list.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2((W - 28 - 6) / 2f, 33);
-            grid.spacing = new Vector2(6, 4);
-            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 2;
+            var list = UIFactory.CreateRect("Rows", box);
+            UIFactory.Place(list, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0, -30));
+            var layout = list.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = 1;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
             layers.rowContainer = list;
         }
 
-        // ---------------- 下：色パレット・スライダー・審査へ送る ----------------
+        // ---------------- 下：色（トレイ）・混ぜる・ブラシ・審査へ送る ----------------
 
         static void BuildBottomBar(RectTransform canvas, out ShadePaletteUI palette, out BrushSettingsUI sliders, out Button submit)
         {
-            var bar = UIFactory.CreateFrame("BottomBar", canvas);
-            UIFactory.Place(bar.rectTransform, Vector2.zero, new Vector2(1, 0),
-                new Vector2(Margin + ToolbarW + Gap, Margin), new Vector2(-Margin, Margin + BottomBarH));
+            var bar = UIFactory.CreateRect("BottomBar", canvas);
+            UIFactory.Place(bar, Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, 210));
 
-            // 今の化粧品の色番（実行中に化粧品に合わせてボタンが作られる）
+            // 今の化粧品の色番（実行中に化粧品に合わせてボタンが作られる）。色は暗くせず本当の色で出す
+            const float px = 420f;
             palette = bar.gameObject.AddComponent<ShadePaletteUI>();
-            palette.titleText = UIFactory.CreateCaption("Title", bar.transform, "ファンデーションの色", 14);
-            UIFactory.PlaceTopLeft(palette.titleText.rectTransform, 20, 10, 400, 22);
-            palette.swatchContainer = UIFactory.CreateRect("Shades", bar.transform);
-            UIFactory.PlaceTopLeft(palette.swatchContainer, 20, 38, 420, 130);
+            palette.titleText = UIFactory.CreateText("Title", bar, "ファンデーションの色", 15, TextAnchor.MiddleLeft);
+            palette.titleText.color = UIFactory.SubTextColor;
+            UIFactory.PlaceTopLeft(palette.titleText.rectTransform, px, 8, 400, 22);
+            palette.swatchContainer = UIFactory.CreateRect("Shades", bar);
+            UIFactory.PlaceTopLeft(palette.swatchContainer, px, 36, 470, 140);
             var grid = palette.swatchContainer.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(46, 58);
-            grid.spacing = new Vector2(6, 8);
+            grid.cellSize = new Vector2(52, 58);
+            grid.spacing = new Vector2(8, 10);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 8;
 
             // 2色を混ぜる：1色目・2色目の枠と、割合のスライダー
-            const float mx = 470;
-            var mixLabel = UIFactory.CreateCaption("MixLabel", bar.transform, "混ぜる", 14);
-            UIFactory.PlaceTopLeft(mixLabel.rectTransform, mx, 10, 100, 22);
-            palette.firstSlot = UIFactory.CreateButton("FirstSlot", bar.transform, "", 13);
-            UIFactory.PlaceTopLeft((RectTransform)palette.firstSlot.transform, mx, 38, 56, 44);
-            palette.secondSlot = UIFactory.CreateButton("SecondSlot", bar.transform, "2色目", 13);
-            UIFactory.PlaceTopLeft((RectTransform)palette.secondSlot.transform, mx + 64, 38, 56, 44);
-            palette.clearMixButton = UIFactory.CreateButton("ClearMix", bar.transform, "混ぜない", 13);
-            UIFactory.PlaceTopLeft((RectTransform)palette.clearMixButton.transform, mx + 128, 38, 80, 44);
-            palette.mixSlider = UIFactory.CreateSlider("MixSlider", bar.transform, 0, 100, 50);
+            const float mx = 920f;
+            var mixLabel = UIFactory.CreateText("MixLabel", bar, "混ぜる", 15, TextAnchor.MiddleLeft);
+            mixLabel.color = UIFactory.SubTextColor;
+            UIFactory.PlaceTopLeft(mixLabel.rectTransform, mx, 8, 100, 22);
+            palette.firstSlot = UIFactory.CreateButton("FirstSlot", bar, "", 13);
+            UIFactory.PlaceTopLeft((RectTransform)palette.firstSlot.transform, mx, 36, 56, 44);
+            palette.secondSlot = UIFactory.CreateButton("SecondSlot", bar, "2色目", 13);
+            UIFactory.PlaceTopLeft((RectTransform)palette.secondSlot.transform, mx + 64, 36, 56, 44);
+            palette.clearMixButton = UIFactory.CreateButton("ClearMix", bar, "混ぜない", 13);
+            UIFactory.PlaceTopLeft((RectTransform)palette.clearMixButton.transform, mx + 128, 36, 84, 44);
+            palette.mixSlider = UIFactory.CreateSlider("MixSlider", bar, 0, 100, 50);
             UIFactory.PlaceTopLeft((RectTransform)palette.mixSlider.transform, mx, 88, 130, 28);
-            palette.mixValue = UIFactory.CreateCaption("MixValue", bar.transform, "", 13);
-            UIFactory.PlaceTopLeft(palette.mixValue.rectTransform, mx + 138, 88, 80, 28);
+            palette.mixValue = UIFactory.CreateText("MixValue", bar, "", 13, TextAnchor.MiddleLeft);
+            palette.mixValue.color = UIFactory.DimTextColor;
+            UIFactory.PlaceTopLeft(palette.mixValue.rectTransform, mx + 138, 88, 90, 28);
 
             // 今の色と、その名前
-            palette.currentColor = UIFactory.CreatePanel("CurrentColor", bar.transform, Color.white);
-            UIFactory.PlaceTopLeft(palette.currentColor.rectTransform, mx, 124, 40, 44);
+            palette.currentColor = UIFactory.CreatePanel("CurrentColor", bar, Color.white);
+            UIFactory.PlaceTopLeft(palette.currentColor.rectTransform, mx, 126, 44, 44);
             palette.currentColor.raycastTarget = false;
-            palette.colorName = UIFactory.CreateText("ColorName", bar.transform, "", 14, TextAnchor.MiddleLeft);
-            UIFactory.PlaceTopLeft(palette.colorName.rectTransform, mx + 48, 124, 170, 44);
+            palette.colorName = UIFactory.CreateText("ColorName", bar, "", 14, TextAnchor.MiddleLeft);
+            UIFactory.PlaceTopLeft(palette.colorName.rectTransform, mx + 52, 126, 170, 44);
             palette.colorName.horizontalOverflow = HorizontalWrapMode.Wrap;
 
-            // 縦の区切り線
-            var sep = UIFactory.CreatePanel("Separator", bar.transform, UIFactory.LineColor);
-            UIFactory.PlaceTopLeft(sep.rectTransform, 710, 16, 1, BottomBarH - 32);
-            sep.raycastTarget = false;
-
-            // スライダー
+            // ブラシ（大きさ・濃さ・硬さ）
             sliders = bar.gameObject.AddComponent<BrushSettingsUI>();
-            sliders.sizeSlider = SliderRow(bar.transform, "ブラシサイズ", 0, out sliders.sizeValue);
-            sliders.flowSlider = SliderRow(bar.transform, "濃さ（フロー）", 1, out sliders.flowValue);
-            sliders.hardnessSlider = SliderRow(bar.transform, "硬さ", 2, out sliders.hardnessValue);
+            sliders.sizeSlider = SliderRow(bar, "大きさ", 0, out sliders.sizeValue);
+            sliders.flowSlider = SliderRow(bar, "濃さ", 1, out sliders.flowValue);
+            sliders.hardnessSlider = SliderRow(bar, "硬さ", 2, out sliders.hardnessValue);
 
-            // 審査へ送る（赤く目立たせる）
-            submit = UIFactory.CreateAccentButton("SubmitButton", bar.transform, "審査へ送る", 34);
-            UIFactory.Place((RectTransform)submit.transform, new Vector2(1, 0), new Vector2(1, 1), new Vector2(-330, 24), new Vector2(-24, -24));
+            // 審査へ送る（押し込む機械のボタン）。上に「終わったら押せ」
+            var cap = UIFactory.CreateText("SubmitCaption", bar, "終わったら押せ", 15, TextAnchor.MiddleLeft);
+            cap.color = UIFactory.SubTextColor;
+            UIFactory.PlaceTopLeft(cap.rectTransform, 1920f - Edge - 300f, 30, 300, 22);
+            submit = UIFactory.CreatePushButton("SubmitButton", bar, "審査へ送る", 36);
+            UIFactory.PlaceTopLeft((RectTransform)submit.transform, 1920f - Edge - 300f, 58, 300, 110);
         }
 
         static Slider SliderRow(Transform parent, string label, int row, out Text value)
         {
-            float y = 24 + row * 46;
-            var t = UIFactory.CreateText(label, parent, label, 16, TextAnchor.MiddleLeft);
-            t.color = UIFactory.SubTextColor;
-            UIFactory.PlaceTopLeft(t.rectTransform, 740, y, 150, 36);
+            const float x = 1170f;
+            float y = 30 + row * 48;
+            var t = UIFactory.CreateText(label, parent, label, 17, TextAnchor.MiddleLeft);
+            t.color = UIFactory.DimTextColor;
+            UIFactory.PlaceTopLeft(t.rectTransform, x, y, 80, 36);
             var s = UIFactory.CreateSlider(label + "Slider", parent, 0, 1, 0.5f);
-            UIFactory.PlaceTopLeft((RectTransform)s.transform, 890, y, 340, 36);
+            UIFactory.PlaceTopLeft((RectTransform)s.transform, x + 80, y, 220, 36);
             value = UIFactory.CreateText(label + "Value", parent, "", 20, TextAnchor.MiddleRight);
             value.font = UIFactory.NumberFont;
-            UIFactory.PlaceTopLeft(value.rectTransform, 1236, y, 90, 36);
+            UIFactory.PlaceTopLeft(value.rectTransform, x + 300, y, 80, 36);
             return s;
         }
 
