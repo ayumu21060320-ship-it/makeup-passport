@@ -58,6 +58,11 @@ namespace Makeup
         [Tooltip("メイク画面での頭の高さ（あご〜頭のてっぺん）。カメラの構図はこの大きさに合わせてある")]
         public float editHeadHeight = 1.9f;
 
+        [Tooltip("服の色のくすませ方（0 = 元の色のまま、1 = 灰色）。暗い裏部屋の汚れた感じを出す。肌・髪・目は変えない")]
+        [Range(0f, 1f)] public float clothesDullness = 0.65f;
+        [Tooltip("服の明るさ（1 = 元のまま）")]
+        [Range(0f, 1f)] public float clothesBrightness = 0.7f;
+
         public MeshCollider Collider { get; private set; }
         public Material PaintMaterial { get; private set; }
         public Quaternion FrontRotation { get; private set; } // 正面を向いているときの回転
@@ -172,6 +177,7 @@ namespace Makeup
             if (!IsPlaceholder)
             {
                 FixCutoutMaterials();
+                DullClothes();
                 PlaceFaceForEditing();
                 if (Seat != null)
                 {
@@ -311,6 +317,63 @@ namespace Makeup
                     m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
                 }
             }
+        }
+
+        /// <summary>
+        /// 服の色をくすませる（色を薄く・少し暗く・少し黄ばませる）。肌（塗る面）・髪・眉・目はそのまま。
+        /// テクスチャは読み取りできない設定のこともあるので、いったん RenderTexture に写してから読む
+        /// </summary>
+        void DullClothes()
+        {
+            if (clothesDullness <= 0f && clothesBrightness >= 1f) return;
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == faceRenderer) continue;
+                string n = r.name.ToLowerInvariant();
+                bool notClothes = n.Contains("brow") || n.Contains("lash") || n.Contains("hair") || n.Contains("short") || n.Contains("long")
+                               || n.Contains("bob") || n.Contains("ponytail") || n.Contains("eye") || n.Contains("low-poly")
+                               || n.Contains("teeth") || n.Contains("tongue");
+                if (notClothes || r.GetComponentInParent<FaceModel>() != this) continue;
+                foreach (var m in r.materials)
+                {
+                    if (m.mainTexture is Texture2D tex) m.mainTexture = DullCopy(tex);
+                    else m.color = Dull(m.color);
+                }
+            }
+        }
+
+        Color Dull(Color c)
+        {
+            float gray = c.r * 0.30f + c.g * 0.59f + c.b * 0.11f;
+            var d = Color.Lerp(c, new Color(gray, gray, gray, c.a), clothesDullness) * clothesBrightness;
+            return new Color(d.r, d.g * 0.98f, d.b * 0.85f, c.a); // 少し黄ばませる
+        }
+
+        Texture2D DullCopy(Texture2D source)
+        {
+            var rt = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
+            Graphics.Blit(source, rt);
+            var previous = RenderTexture.active;
+            RenderTexture.active = rt;
+            var copy = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true) { name = source.name + "_dull" };
+            copy.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(rt);
+            var pixels = copy.GetPixels32();
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                var c = pixels[i];
+                float gray = c.r * 0.30f + c.g * 0.59f + c.b * 0.11f;
+                float k = clothesDullness, b = clothesBrightness;
+                pixels[i] = new Color32(
+                    (byte)Mathf.Clamp((c.r + (gray - c.r) * k) * b, 0f, 255f),
+                    (byte)Mathf.Clamp((c.g + (gray - c.g) * k) * b * 0.98f, 0f, 255f),
+                    (byte)Mathf.Clamp((c.b + (gray - c.b) * k) * b * 0.85f, 0f, 255f),
+                    c.a);
+            }
+            copy.SetPixels32(pixels);
+            copy.Apply(true);
+            return copy;
         }
 
         // ---------------- 審査の演出（全身） ----------------

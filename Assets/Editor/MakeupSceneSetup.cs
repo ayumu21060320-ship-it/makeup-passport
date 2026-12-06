@@ -59,6 +59,8 @@ namespace Makeup.EditorTools
 
             // 審査の場面（歩く・見比べる・スタンプ／水をかける）
             root.inspection = InspectionAreaBuilder.Build(canvas, editUI.gameObject, root.judgeResult);
+            root.lighting.inspectionLights = root.inspection.areaLights;
+            root.lighting.SetMode(LightingRig.Mode.Makeup); // 蛍光灯を消しておく
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -103,25 +105,29 @@ namespace Makeup.EditorTools
             day.shadows = LightShadows.None;
             day.transform.rotation = Quaternion.Euler(35f, -30f, 0f);
 
-            // メイク中の電球（頭の真ん中が 0,0,0。頭の高さが 1.9 なので、1 ≒ 12cm）
+            // メイク中の電球：顔の少し手前の上から吊るした、狭い光（頭の真ん中が 0,0,0。頭の高さが 1.9 なので、1 ≒ 12cm）
+            // 顔から膝のあたりまでだけを丸く照らし、光の輪の外は闇になる
             var lamp = new GameObject("Lamp").AddComponent<Light>();
             lamp.transform.SetParent(rig.transform, false);
-            lamp.type = LightType.Point;
-            lamp.transform.position = new Vector3(-2.2f, 5.0f, -4.2f);
-            lamp.range = 30f;
-            lamp.intensity = 2.2f;
-            lamp.color = new Color(1f, 0.84f, 0.66f);
+            lamp.type = LightType.Spot;
+            lamp.transform.position = new Vector3(-1.5f, 7.5f, -6.5f);
+            lamp.transform.rotation = Quaternion.LookRotation(new Vector3(0f, -2.5f, 0f) - lamp.transform.position);
+            lamp.spotAngle = 60f;
+            lamp.range = 45f;
+            lamp.intensity = 3.2f;
+            lamp.color = new Color(1f, 0.88f, 0.70f);
             lamp.shadows = LightShadows.Soft;
-            lamp.shadowStrength = 0.7f;
+            lamp.shadowStrength = 0.85f;
 
-            // 顔の反対側が真っ黒にならないための、とても弱い補助の光
+            // カメラの方からの補助の光。全体を映すときはごく弱く、顔に寄ったときは強める（LightingRig.SetCloseUp）
             var fill = new GameObject("Fill").AddComponent<Light>();
             fill.transform.SetParent(rig.transform, false);
             fill.type = LightType.Directional;
-            fill.intensity = 0.18f;
+            fill.intensity = 0.10f;
             fill.color = new Color(0.70f, 0.80f, 1f);
             fill.shadows = LightShadows.None;
-            fill.transform.rotation = Quaternion.Euler(10f, -70f, 0f);
+            fill.transform.rotation = Quaternion.Euler(15f, -12f, 0f);
+            rig.fillLight = fill;
 
             rig.daylightLights = new[] { day };
             rig.makeupLights = new[] { lamp, fill };
@@ -269,6 +275,13 @@ namespace Makeup.EditorTools
             var view = face.gameObject.AddComponent<ModelPaintView>();
             view.viewCamera = viewCamera;
 
+            // 画面のふちを黒く落とす（部屋の闇を深く見せる）
+            var vignette = UIFactory.CreateRawImage("Vignette", face.transform);
+            UIFactory.Stretch(vignette.rectTransform);
+            vignette.raycastTarget = false;
+            vignette.color = new Color(0, 0, 0, 0); // 再生するまでは見えない（ScreenVignette が絵を作る）
+            vignette.gameObject.AddComponent<ScreenVignette>();
+
             view.brushCursor = UIFactory.CreateRawImage("BrushCursor", face.transform);
             view.brushCursor.raycastTarget = false;
             return view;
@@ -300,18 +313,20 @@ namespace Makeup.EditorTools
             UIFactory.PlaceTopLeft(ui.moneyText.rectTransform, Edge + 82, 142, 240, 32);
 
             // 上の真ん中：元に戻す・やり直し・この化粧を落とす ／ 顔を回す・全体
-            float x = 600f;
-            ui.undoButton = TopButton(bar, UIFactory.Icons.Undo, "元に戻す", ref x, 150);
-            ui.redoButton = TopButton(bar, UIFactory.Icons.Redo, "やり直し", ref x, 150);
-            ui.clearButton = TopButton(bar, UIFactory.Icons.Clean, "この化粧を落とす", ref x, 230);
-            x += 40f;
-            view.turnLeftButton = TopButton(bar, UIFactory.Icons.TurnLeft, "左へ", ref x, 110);
-            view.frontButton = TopButton(bar, UIFactory.Icons.Face, "正面", ref x, 110);
-            view.turnRightButton = TopButton(bar, UIFactory.Icons.TurnRight, "右へ", ref x, 110);
-            view.wholeBodyButton = TopButton(bar, UIFactory.Icons.Person, "全体", ref x, 110);
+            // （右上のお手本の写真に重ならないよう、1500 より左に収める）
+            float x = 470f;
+            ui.undoButton = TopButton(bar, UIFactory.Icons.Undo, "元に戻す", ref x, 140);
+            ui.redoButton = TopButton(bar, UIFactory.Icons.Redo, "やり直し", ref x, 140);
+            ui.clearButton = TopButton(bar, UIFactory.Icons.Clean, "この化粧を落とす", ref x, 210);
+            x += 30f;
+            float turnX = x;
+            view.turnLeftButton = TopButton(bar, UIFactory.Icons.TurnLeft, "左へ", ref x, 100);
+            view.frontButton = TopButton(bar, UIFactory.Icons.Face, "正面", ref x, 100);
+            view.turnRightButton = TopButton(bar, UIFactory.Icons.TurnRight, "右へ", ref x, 100);
+            view.wholeBodyButton = TopButton(bar, UIFactory.Icons.Person, "全体", ref x, 100);
             var hint = UIFactory.CreateText("Hint", bar, "右ドラッグでも回せる", 14, TextAnchor.MiddleLeft);
             hint.color = UIFactory.SubTextColor;
-            UIFactory.PlaceTopLeft(hint.rectTransform, 1080, 76, 300, 20);
+            UIFactory.PlaceTopLeft(hint.rectTransform, turnX + 28, 76, 300, 20);
             return ui;
         }
 

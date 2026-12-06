@@ -25,12 +25,12 @@ namespace Makeup.EditorTools
             var models = LoadModelSettings(); // 審査官・警備員のモデル（無ければ仮の形）
 
             // ---- 床・待ち線・ゲート ----
-            Box("Floor", root.transform, new Vector3(0f, -0.05f, 1f), new Vector3(10f, 0.1f, 18f), Mat("Floor", new Color(0.55f, 0.56f, 0.58f)));
-            Box("WaitLine", root.transform, new Vector3(0f, 0.005f, -1.2f), new Vector3(1.6f, 0.01f, 0.08f), Mat("WaitLine", new Color(0.95f, 0.8f, 0.1f)));
-            var gateMat = Mat("Gate", new Color(0.75f, 0.75f, 0.78f));
+            Box("Floor", root.transform, new Vector3(0f, -0.05f, 1f), new Vector3(10f, 0.1f, 18f), Mat("Floor", new Color(0.22f, 0.22f, 0.21f)));
+            Box("WaitLine", root.transform, new Vector3(0f, 0.005f, -1.2f), new Vector3(1.6f, 0.01f, 0.08f), Mat("WaitLine", new Color(0.55f, 0.45f, 0.08f)));
+            var gateMat = Mat("Gate", new Color(0.38f, 0.38f, 0.40f));
             Box("GatePostL", root.transform, new Vector3(1.6f, 0.6f, 4.8f), new Vector3(0.25f, 1.2f, 0.6f), gateMat);
             Box("GatePostR", root.transform, new Vector3(3.2f, 0.6f, 4.8f), new Vector3(0.25f, 1.2f, 0.6f), gateMat);
-            Box("BackWall", root.transform, new Vector3(-1.5f, 1.6f, 6.5f), new Vector3(7f, 3.2f, 0.2f), Mat("Wall", new Color(0.70f, 0.70f, 0.66f)));
+            Box("BackWall", root.transform, new Vector3(-1.5f, 1.6f, 6.5f), new Vector3(7f, 3.2f, 0.2f), Mat("Wall", new Color(0.30f, 0.31f, 0.28f)));
             Sign3D("HallSign", root.transform, new Vector3(-1.5f, 2.75f, 6.38f), "入国審査  IMMIGRATION", 0.09f, new Color(0.1f, 0.15f, 0.3f));
 
             // ---- 審査ブース（レーン 4）：カウンター・ガラスの仕切り・機械 ----
@@ -39,9 +39,9 @@ namespace Makeup.EditorTools
             Booth(root.transform, -3.3f, "3", false);
 
             // ---- 別室の扉（左の壁）と警備員（失敗のときだけ出てくる） ----
-            Box("SideWall", root.transform, new Vector3(-5.0f, 1.5f, 0f), new Vector3(0.2f, 3f, 10f), Mat("Wall", new Color(0.70f, 0.70f, 0.66f)));
-            Box("DetentionDoor", root.transform, new Vector3(-4.88f, 1.05f, -0.5f), new Vector3(0.06f, 2.1f, 1.2f), Mat("Door", new Color(0.45f, 0.12f, 0.12f)));
-            Box("DoorSign", root.transform, new Vector3(-4.86f, 2.35f, -0.5f), new Vector3(0.04f, 0.3f, 1.0f), Mat("DoorSign", new Color(0.9f, 0.85f, 0.2f)));
+            Box("SideWall", root.transform, new Vector3(-5.0f, 1.5f, 0f), new Vector3(0.2f, 3f, 10f), Mat("Wall", new Color(0.30f, 0.31f, 0.28f)));
+            Box("DetentionDoor", root.transform, new Vector3(-4.88f, 1.05f, -0.5f), new Vector3(0.06f, 2.1f, 1.2f), Mat("Door", new Color(0.28f, 0.06f, 0.06f)));
+            Box("DoorSign", root.transform, new Vector3(-4.86f, 2.35f, -0.5f), new Vector3(0.04f, 0.3f, 1.0f), Mat("DoorSign", new Color(0.55f, 0.50f, 0.15f)));
             seq.detentionDoor = Point("DoorPoint", root.transform, new Vector3(-4.6f, 0f, -0.5f));
             if (models.guardModel != null)
             {
@@ -126,12 +126,15 @@ namespace Makeup.EditorTools
             // ---- 水しぶき（ガラスの仕切りの上を越えて、客の顔へ） ----
             seq.waterSplash = CreateWater(root.transform, new Vector3(0.25f, 2.25f, 2.35f), new Vector3(0f, 1.72f, 1.05f));
 
+            // ---- 天井の冷たい蛍光灯（審査の場面だけ点く。まわりは闇） ----
+            seq.areaLights = CreateAreaLights(root.transform);
+
             // ---- 演出用のカメラ（ふだんは止めておく） ----
             var cam = new GameObject("CutsceneCamera").AddComponent<Camera>();
             cam.transform.SetParent(root.transform, false);
             cam.transform.localPosition = new Vector3(2.4f, 1.9f, -10f);
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.32f, 0.36f, 0.42f);
+            cam.backgroundColor = new Color(0.005f, 0.005f, 0.005f); // 霧と同じ闇
             cam.nearClipPlane = 0.05f;
             cam.depth = 10; // 画面全体のカメラより手前に描く
             cam.enabled = false;
@@ -193,9 +196,9 @@ namespace Makeup.EditorTools
             booth.SetParent(parent, false);
             booth.localPosition = new Vector3(x, 0f, 0f);
 
-            var body = Mat("BoothPanel", new Color(0.82f, 0.82f, 0.80f));       // 明るい灰色の板
+            var body = Mat("BoothPanel", new Color(0.42f, 0.43f, 0.40f));       // くすんだ灰色の板
             var trim = Mat("BoothTrim", new Color(0.30f, 0.32f, 0.36f));   // 縁・柱
-            var top = Mat("CounterTop", new Color(0.55f, 0.52f, 0.48f));   // カウンターの天板
+            var top = Mat("CounterTop", new Color(0.30f, 0.28f, 0.25f));   // カウンターの天板
 
             Box("Counter", booth, new Vector3(0f, 0.55f, 2.1f), new Vector3(2.6f, 1.1f, 0.7f), body);
             Box("CounterTop", booth, new Vector3(0f, 1.12f, 2.05f), new Vector3(2.7f, 0.04f, 0.85f), top);
@@ -481,11 +484,57 @@ namespace Makeup.EditorTools
         // ---------------- 部品を作る小さな関数 ----------------
 
         /// <summary>単色の材質（無ければ作って保存する）</summary>
+        /// <summary>
+        /// 天井の蛍光灯。ブースの前（客の立つ所）・ブースの中（審査官）・待ち線・ゲート・別室の扉の上だけを照らす。
+        /// 見える蛍光灯の管（光る白い棒）も付ける
+        /// </summary>
+        static Light[] CreateAreaLights(Transform root)
+        {
+            var cold = new Color(0.82f, 0.93f, 1f);
+            var lights = new[]
+            {
+                AreaLight("BoothFrontLight", root, new Vector3(0f, 3.0f, 0.9f), 95f, 7f, 2.0f, cold),                        // 客の立つ所：一番明るい
+                AreaLight("BoothInsideLight", root, new Vector3(0f, 2.55f, 2.9f), 110f, 5f, 1.2f, new Color(0.80f, 1f, 0.86f)), // 審査官：少し緑がかった光
+                AreaLight("QueueLight", root, new Vector3(0f, 3.2f, -3.5f), 90f, 7f, 0.9f, cold),                           // 歩いてくる所：暗め
+                AreaLight("GateLight", root, new Vector3(2.4f, 3.2f, 5.5f), 90f, 7f, 0.8f, cold),                           // ゲート：暗め
+                AreaLight("DoorLight", root, new Vector3(-4.2f, 2.9f, -0.5f), 80f, 5f, 0.9f, new Color(1f, 0.35f, 0.30f)),   // 別室の扉：赤っぽく
+            };
+            // 見える蛍光灯の管
+            var tube = Mat("FluorescentTube", new Color(0.9f, 0.95f, 1f));
+            tube.EnableKeyword("_EMISSION");
+            tube.SetColor("_EmissionColor", new Color(0.9f, 0.95f, 1f) * 1.5f);
+            Box("TubeBoothFront", root, new Vector3(0f, 3.05f, 0.9f), new Vector3(1.2f, 0.04f, 0.08f), tube);
+            Box("TubeQueue", root, new Vector3(0f, 3.25f, -3.5f), new Vector3(1.2f, 0.04f, 0.08f), tube);
+            Box("TubeGate", root, new Vector3(2.4f, 3.25f, 5.5f), new Vector3(1.2f, 0.04f, 0.08f), tube);
+            foreach (var l in lights) l.enabled = false; // メイク中は消しておく（LightingRig が点ける）
+            return lights;
+        }
+
+        static Light AreaLight(string name, Transform root, Vector3 localPos, float angle, float range, float intensity, Color color)
+        {
+            var l = new GameObject(name).AddComponent<Light>();
+            l.transform.SetParent(root, false);
+            l.transform.localPosition = localPos;
+            l.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // 真下へ
+            l.type = LightType.Spot;
+            l.spotAngle = angle;
+            l.range = range;
+            l.intensity = intensity;
+            l.color = color;
+            l.shadows = LightShadows.Soft;
+            l.shadowStrength = 0.8f;
+            return l;
+        }
+
         static Material Mat(string name, Color color)
         {
             string path = MaterialFolder + "/" + name + ".mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (mat != null) return mat;
+            if (mat != null)
+            {
+                if (mat.color != color) { mat.color = color; EditorUtility.SetDirty(mat); } // 色を変えたときは、作り直すと合わせる
+                return mat;
+            }
             bool urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null;
             mat = new Material(Shader.Find(urp ? "Universal Render Pipeline/Lit" : "Standard")) { name = name };
             mat.color = color;

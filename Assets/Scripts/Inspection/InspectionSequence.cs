@@ -21,6 +21,7 @@ namespace Makeup
     {
         [Header("場所")]
         public Camera cutsceneCamera;      // 演出用のカメラ（ふだんは止めておく）
+        public Light[] areaLights = new Light[0]; // 審査の場所の天井の蛍光灯（LightingRig が点け消しする）
         public Transform customer;         // 客（体の親。これを動かして歩かせる）
         public Transform headAnchor;       // 客の首の上（化粧した頭をここに付ける）
         public Transform startPoint;       // 歩き始める所
