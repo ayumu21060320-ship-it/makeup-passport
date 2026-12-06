@@ -93,16 +93,17 @@ namespace Makeup.EditorTools
 
         static void CreateLight()
         {
-            // 正面やや上・やや右から当てる光（審査の写真も同じ光で撮る）
+            // 斜め上・やや右から当てる光（審査の写真も同じ光で撮る）。
+            // 真正面から強く当てると顔が白く飛び、テカりも目立って見づらいので、角度をつけて弱めにする
             var light = new GameObject("Directional Light").AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = 1.0f;
+            light.intensity = 0.85f;
             light.shadows = LightShadows.None;
-            light.transform.rotation = Quaternion.Euler(25f, -15f, 0f);
+            light.transform.rotation = Quaternion.Euler(35f, -30f, 0f);
 
             // まわりからの弱い光（影の側が真っ黒にならないように）
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.45f, 0.45f, 0.45f, 1f);
+            RenderSettings.ambientLight = new Color(0.38f, 0.38f, 0.38f, 1f);
             RenderSettings.skybox = null;
         }
 
