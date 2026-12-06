@@ -10,7 +10,7 @@ namespace Makeup
     /// パスポート写真を表示する RawImage と同じ GameObject に付ける。
     /// </summary>
     [RequireComponent(typeof(RawImage))]
-    public class PassportView : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+    public class PassportView : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler, IPointerClickHandler
     {
         Color[] pixels;
         int width, height;
@@ -20,6 +20,13 @@ namespace Makeup
         public event Action<Color> ColorPicked;
         /// <summary>離した</summary>
         public event Action PickFinished;
+        /// <summary>押した（クリック。お手本を大きく表示するのに使う）</summary>
+        public event Action Clicked;
+
+        /// <summary>表示している画像の色（ほかの PassportView に同じ写真を出すとき用）</summary>
+        public Color[] Pixels => pixels;
+        public int Width => width;
+        public int Height => height;
 
         public void SetImage(Color[] pixels, int width, int height)
         {
@@ -34,6 +41,7 @@ namespace Makeup
         public void OnPointerDown(PointerEventData e) => Pick(e);
         public void OnDrag(PointerEventData e) => Pick(e);
         public void OnPointerUp(PointerEventData e) => PickFinished?.Invoke();
+        public void OnPointerClick(PointerEventData e) => Clicked?.Invoke();
 
         void Pick(PointerEventData e)
         {

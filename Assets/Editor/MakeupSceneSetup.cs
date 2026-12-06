@@ -60,6 +60,7 @@ namespace Makeup.EditorTools
             BuildRightPanel(editUI, out root.passportView, out root.passportCard, out root.layerPanel);
             BuildBottomBar(editUI, out root.shadePalette, out root.brushSettingsUI, out root.submitButton);
             root.requestUI = BuildRequestPanel(canvas);
+            root.targetZoom = BuildTargetZoom(canvas);
             root.judgeResult = BuildJudgeResult(canvas);
 
             // 審査の場面（歩く・見比べる・スタンプ／水をかける）
@@ -350,15 +351,21 @@ namespace Makeup.EditorTools
             var panel = UIFactory.CreatePanel("RightPanel", canvas, UIFactory.PanelColor);
             UIFactory.Place(panel.rectTransform, new Vector2(1, 0), Vector2.one, new Vector2(-RightPanelW, BottomBarH), new Vector2(0, -TopBarH));
 
-            // 上半分：パスポート写真
-            var top = UIFactory.CreateRect("PassportArea", panel.transform);
+            // 上半分：お手本（似せる顔の写真だけ。名前などの欄は依頼の画面と審査の場面に出す）
+            var top = UIFactory.CreateRect("TargetArea", panel.transform);
             UIFactory.Place(top, new Vector2(0, 0.5f), Vector2.one, Vector2.zero, Vector2.zero);
-            var title = UIFactory.CreateText("Title", top, "パスポート（お手本）", 22);
+            var title = UIFactory.CreateText("Title", top, "お手本（この顔に似せる）", 22);
             UIFactory.PlaceTopLeft(title.rectTransform, 0, 6, RightPanelW, 30);
-            // パスポートの顔写真のページ。写真を押すとスポイトで色を拾える
-            card = PassportCardUI.Create(top, 444, 313);
-            ((RectTransform)card.transform).anchoredPosition = new Vector2(0, -18);
-            passport = card.photo.gameObject.AddComponent<PassportView>();
+            var photo = UIFactory.CreateRawImage("TargetPhoto", top);
+            photo.rectTransform.anchorMin = photo.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            photo.rectTransform.anchoredPosition = new Vector2(0, -4);
+            photo.rectTransform.sizeDelta = new Vector2(330, 330);
+            photo.color = new Color(0.3f, 0.3f, 0.3f, 1f);
+            passport = photo.gameObject.AddComponent<PassportView>(); // 押すと拡大（スポイトのときは色を拾う）
+            var hint = UIFactory.CreateText("Hint", top, "押すと大きく表示（スポイトのときは色を拾う）", 15);
+            hint.color = new Color(0.75f, 0.75f, 0.8f);
+            UIFactory.Place(hint.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 2), new Vector2(0, 26));
+            card = null;
 
             // 下半分：化粧ごとの表示（レイヤーは化粧品ごとに自動で分かれる）
             var bottom = UIFactory.CreatePanel("LayerPanel", panel.transform, new Color(0.13f, 0.14f, 0.16f, 1f));
@@ -452,6 +459,42 @@ namespace Makeup.EditorTools
         }
 
         // ---------------- 判定結果の窓 ----------------
+
+        // ---------------- お手本を大きく見る窓 ----------------
+
+        static TargetZoomUI BuildTargetZoom(RectTransform canvas)
+        {
+            var holder = UIFactory.CreateRect("TargetZoom", canvas);
+            UIFactory.Stretch(holder);
+            var ui = holder.gameObject.AddComponent<TargetZoomUI>();
+
+            // 後ろを暗くする。暗い所を押しても閉じる
+            var dim = UIFactory.CreatePanel("Panel", holder, new Color(0, 0, 0, 0.75f));
+            UIFactory.Stretch(dim.rectTransform);
+            ui.panel = dim.gameObject;
+            ui.backgroundButton = dim.gameObject.AddComponent<Button>();
+            ui.backgroundButton.transition = Selectable.Transition.None;
+
+            var title = UIFactory.CreateText("Title", dim.transform, "お手本（この顔に似せる）", 28);
+            title.rectTransform.anchorMin = title.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            title.rectTransform.anchoredPosition = new Vector2(0, 450);
+            title.rectTransform.sizeDelta = new Vector2(800, 40);
+
+            ui.image = UIFactory.CreateRawImage("BigPhoto", dim.transform);
+            ui.image.rectTransform.anchorMin = ui.image.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            ui.image.rectTransform.anchoredPosition = new Vector2(0, 10);
+            ui.image.rectTransform.sizeDelta = new Vector2(840, 840);
+            ui.view = ui.image.gameObject.AddComponent<PassportView>(); // 大きいほうでもスポイトで色を拾える
+
+            ui.closeButton = UIFactory.CreateButton("Close", dim.transform, "閉じる", 24);
+            var cr = (RectTransform)ui.closeButton.transform;
+            cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 0.5f);
+            cr.anchoredPosition = new Vector2(560, 400);
+            cr.sizeDelta = new Vector2(160, 60);
+
+            dim.gameObject.SetActive(false);
+            return ui;
+        }
 
         // ---------------- 依頼が来たときの画面 ----------------
 
