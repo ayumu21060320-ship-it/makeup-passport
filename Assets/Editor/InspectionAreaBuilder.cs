@@ -171,6 +171,7 @@ namespace Makeup.EditorTools
             frame.effectDistance = new Vector2(8, -8);
             var stampText = UIFactory.CreateText("Text", stamp.transform, "入国許可", 96);
             stampText.color = new Color(0.8f, 0.1f, 0.1f);
+            stampText.font = UIFactory.HeadingFont;
             UIFactory.Stretch(stampText.rectTransform);
             seq.stampPanel = stamp.gameObject;
 
