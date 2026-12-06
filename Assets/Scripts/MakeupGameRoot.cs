@@ -34,6 +34,7 @@ namespace Makeup
         public PassportCardUI passportCard;   // 右上のパスポート（顔写真のページ）
         public JudgeResultUI judgeResult;
         public RequestUI requestUI;           // 依頼が来たときの画面
+        public TargetZoomUI targetZoom;       // お手本を大きく見る窓
         public Button submitButton;
 
         // 実行中に作るデータ（ほかのスクリプトから読める）
@@ -163,6 +164,22 @@ namespace Makeup
             if (inspection != null && inspection.passportCard != null) inspection.passportCard.SetData(Passport);
             passportView.ColorPicked += Tools.PickColorFromPassport;
             passportView.PickFinished += Tools.PassportPickFinished;
+
+            // お手本を押すと大きく表示する（スポイトのときは色を拾うだけ）。大きい方でもスポイトで色を拾える
+            if (targetZoom != null)
+            {
+                targetZoom.Bind(passportView);
+                targetZoom.view.ColorPicked += Tools.PickColorFromPassport;
+                targetZoom.view.PickFinished += Tools.PassportPickFinished;
+                passportView.Clicked += () =>
+                {
+                    if (Tools.Current != ToolType.Eyedropper) targetZoom.Show();
+                };
+                targetZoom.view.Clicked += () =>
+                {
+                    if (Tools.Current != ToolType.Eyedropper) targetZoom.Hide();
+                };
+            }
 
             submitButton.onClick.AddListener(Submit);
             if (inspection != null) inspection.Finished = OnFinished;
