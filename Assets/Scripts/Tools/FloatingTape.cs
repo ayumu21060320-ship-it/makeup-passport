@@ -4,7 +4,7 @@ namespace Makeup
 {
     /// <summary>
     /// テープの「まだ肌に貼っていない半分」。ドラッグ中だけ、貼った所からマウスの所まで、顔の前に浮いた細い帯として見せる。
-    /// 表と裏の両方から見える板（三角形 4 枚）で、色はテープの色（不透明）。
+    /// 表と裏の両方から見える板（三角形 4 枚）で、セロハンテープのように透けて、つやで光る。
     /// </summary>
     public class FloatingTape
     {
@@ -21,10 +21,7 @@ namespace Makeup
             mesh.triangles = new[] { 0, 2, 1, 1, 2, 3, 0, 1, 2, 1, 3, 2 }; // 表と裏
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            var mat = new Material(baseMaterial.shader) { name = "FloatingTape" };
-            mat.color = TapeVisual.TapeColor;
-            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.6f); // テープは少しつやがある
-            mr.sharedMaterial = mat;
+            mr.sharedMaterial = CreateClearMaterial(baseMaterial.shader);
             go.SetActive(false);
         }
 
@@ -45,6 +42,27 @@ namespace Makeup
             mesh.normals = new[] { n, n, n, n };
             mesh.RecalculateBounds();
             go.SetActive(true);
+        }
+
+        /// <summary>
+        /// セロハンテープのような材質：Standard の「Transparent」モード。
+        /// 向こうが透けて見え、光の照り返し（つや）だけは消えずに残るので、透明なテープらしく見える
+        /// </summary>
+        static Material CreateClearMaterial(Shader shader)
+        {
+            var m = new Material(shader) { name = "FloatingTape" };
+            m.color = new Color(1f, 0.98f, 0.95f, 0.28f); // ごく薄いクリーム色で、7 割くらい透ける
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.92f); // つやを強く
+            m.SetFloat("_Mode", 3f); // Transparent
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetInt("_ZWrite", 0);
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.DisableKeyword("_ALPHABLEND_ON");
+            m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            return m;
         }
 
         public void Hide() => go.SetActive(false);
