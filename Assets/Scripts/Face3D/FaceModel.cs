@@ -86,7 +86,7 @@ namespace Makeup
         [NonSerialized] public PlaceholderImages.FaceLook? placeholderTarget;
 
         /// <summary>素顔の肌のテカり（光り方）。テクスチャの a（透明度の場所）に入れて、材質の光り方に使う</summary>
-        public const float SkinGloss = 0.3f;
+        public const float SkinGloss = 0.15f; // 高いと光が白く反射して見づらい
 
         /// <summary>テクスチャ全体の大きさ</summary>
         public int FullTextureSize => IsPlaceholder ? textureSize : faceTexture.width;
@@ -217,6 +217,7 @@ namespace Makeup
             m.SetFloat("_SmoothnessTextureChannel", 1f); // 1 = Albedo Alpha
             m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
             m.SetFloat("_GlossMapScale", 1f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f); // 金属のような強い反射をなくす（読み込んだモデルの材質に残っていることがある）
             if (m.HasProperty("_Color")) { var c = m.color; c.a = 1f; m.color = c; }
         }
 
