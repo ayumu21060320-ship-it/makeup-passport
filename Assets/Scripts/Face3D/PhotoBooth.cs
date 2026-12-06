@@ -15,6 +15,9 @@ namespace Makeup
         [Tooltip("写真の大きさ（縦横のピクセル数）")]
         public int photoSize = 512;
 
+        [Tooltip("場面の明かり。撮るあいだだけ、まんべんなく明るい光にする（無くても動く）")]
+        public LightingRig lighting;
+
         /// <summary>モデルに faceTexture を貼って正面から撮り、Color[]（photoSize x photoSize）で返す</summary>
         public Color[] Capture(FaceModel model, Texture faceTexture)
         {
@@ -23,9 +26,13 @@ namespace Makeup
             Texture previousTexture = mat.mainTexture;
             Quaternion previousRotation = t.localRotation;
 
-            // 撮るあいだだけ、テクスチャを差し替えて正面を向かせる
+            // 撮るあいだだけ、テクスチャを差し替えて正面を向かせる。
+            // 明かりは写真用の明るい光にし、椅子と部屋は隠す（パスポートの写真は無地の背景で、まんべんなく明るく撮るため）
             mat.mainTexture = faceTexture;
             t.localRotation = model.FrontRotation;
+            var previousMode = lighting != null ? lighting.Current : LightingRig.Mode.Daylight;
+            if (lighting != null) lighting.SetMode(LightingRig.Mode.Daylight);
+            model.SetEnvironmentVisible(false);
 
             var rt = RenderTexture.GetTemporary(photoSize, photoSize, 24, RenderTextureFormat.ARGB32);
             var previousTarget = photoCamera.targetTexture;
@@ -46,6 +53,8 @@ namespace Makeup
             RenderTexture.ReleaseTemporary(rt);
             mat.mainTexture = previousTexture;
             t.localRotation = previousRotation;
+            if (lighting != null) lighting.SetMode(previousMode);
+            model.SetEnvironmentVisible(true);
             return pixels;
         }
     }

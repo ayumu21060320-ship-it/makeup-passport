@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: c1cf8769a2124df0aa88d13f4866d7c7
+guid: 02e0100b1c30438696ac4032ee7dd620
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
@@ -9,7 +9,7 @@ TrueTypeFontImporter:
   characterPadding: 1
   includeFontData: 1
   fontNames:
-  - Dela Gothic One
+  - DotGothic16
   fallbackFontReferences:
   - {fileID: 12800000, guid: d0cded218f484bea8a942d722e3857ac, type: 3}
   customCharacters: 

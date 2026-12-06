@@ -132,6 +132,7 @@ namespace Makeup
         static Text Label(RectTransform card, string text, float x, float y, float w, float h, float size, Color color, TextAnchor align, FontStyle style)
         {
             var t = UIFactory.CreateText("Text", card, text, Mathf.Max(6, Mathf.RoundToInt(size)), align);
+            t.font = UIFactory.PrintFont; // 印刷された文字（画面の文字のドット風の書体は使わない）
             t.color = color;
             t.fontStyle = style;
             Area(t.rectTransform, x, y, w, h);
