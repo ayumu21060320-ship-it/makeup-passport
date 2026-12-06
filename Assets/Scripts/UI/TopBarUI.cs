@@ -48,7 +48,7 @@ namespace Makeup
 
         public void SetMoney(int money)
         {
-            if (moneyText != null) moneyText.text = $"所持金 ¥{money:N0}";
+            if (moneyText != null) moneyText.text = $"¥{money:N0}"; // 「所持金」の文字は横に別に置いてある
         }
 
         void Update()
@@ -56,7 +56,7 @@ namespace Makeup
             if (document == null) return;
             if (running) remaining = Mathf.Max(0f, remaining - Time.deltaTime);
             int sec = Mathf.CeilToInt(remaining);
-            timerText.text = $"残り {sec / 60:00}:{sec % 60:00}";
+            timerText.text = $"{sec / 60:00}:{sec % 60:00}"; // 「残り」の文字は横に別に置いてある
         }
     }
 }

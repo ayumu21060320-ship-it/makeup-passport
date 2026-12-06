@@ -45,7 +45,7 @@ namespace Makeup
             detailText.text = sb.ToString();
 
             verdictText.text = verdictTextOverride ?? (result.Passed ? "合格！ 入国審査を通過" : "不合格… 怪しまれた");
-            verdictText.color = result.Passed ? new Color(0.5f, 0.95f, 0.55f) : new Color(1f, 0.45f, 0.4f);
+            verdictText.color = result.Passed ? new Color(0.55f, 0.9f, 0.6f) : UIFactory.AccentLightColor;
             panel.SetActive(true);
         }
 
