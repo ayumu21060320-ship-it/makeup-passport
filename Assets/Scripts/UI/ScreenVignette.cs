@@ -10,10 +10,14 @@ namespace Makeup
     [RequireComponent(typeof(RawImage))]
     public class ScreenVignette : MonoBehaviour
     {
-        [Tooltip("ふちの暗さ（0 = なし、1 = 真っ黒）")]
-        [Range(0f, 1f)] public float strength = 0.85f;
+        [Tooltip("全体を映すときのふちの暗さ（0 = なし、1 = 真っ黒）")]
+        [Range(0f, 1f)] public float strength = 0.95f;
+        [Tooltip("顔に寄ったときのふちの暗さ（化粧が見えるように薄くする）")]
+        [Range(0f, 1f)] public float closeUpStrength = 0.55f;
         [Tooltip("暗くなり始める位置（真ん中からふちまでを 1 として）")]
-        [Range(0f, 1f)] public float start = 0.45f;
+        [Range(0f, 1f)] public float start = 0.30f;
+
+        RawImage image;
 
         void Awake()
         {
@@ -28,15 +32,22 @@ namespace Makeup
                 float dy = (y + 0.5f) / size * 2f - 1f;
                 float d = Mathf.Sqrt(dx * dx + dy * dy);
                 float t = Mathf.Clamp01((d - start) / (1.35f - start));
-                byte a = (byte)(Mathf.SmoothStep(0f, 1f, t) * strength * 255f);
+                byte a = (byte)(Mathf.SmoothStep(0f, 1f, t) * 255f); // 濃さは色の a で決める（SetCloseUp）
                 pixels[y * size + x] = new Color32(0, 0, 0, a);
             }
             tex.SetPixels32(pixels);
             tex.Apply();
-            var image = GetComponent<RawImage>();
+            image = GetComponent<RawImage>();
             image.texture = tex;
-            image.color = Color.white;
             image.raycastTarget = false;
+            SetCloseUp(0f);
+        }
+
+        /// <summary>どれだけ顔に寄っているか（0 = 全体、1 = 寄っている）に合わせて、ふちの暗さを変える</summary>
+        public void SetCloseUp(float amount)
+        {
+            if (image == null) return;
+            image.color = new Color(1f, 1f, 1f, Mathf.Lerp(strength, closeUpStrength, Mathf.Clamp01(amount)));
         }
     }
 }

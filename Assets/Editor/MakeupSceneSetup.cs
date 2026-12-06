@@ -59,6 +59,8 @@ namespace Makeup.EditorTools
 
             // 審査の場面（歩く・見比べる・スタンプ／水をかける）
             root.inspection = InspectionAreaBuilder.Build(canvas, editUI.gameObject, root.judgeResult);
+            root.lighting.inspectionLights = root.inspection.areaLights;
+            root.lighting.SetMode(LightingRig.Mode.Makeup); // 蛍光灯を消しておく
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -117,14 +119,15 @@ namespace Makeup.EditorTools
             lamp.shadows = LightShadows.Soft;
             lamp.shadowStrength = 0.85f;
 
-            // 顔の暗い側（目のくぼみなど）が真っ黒で塗れなくならないための、ごく弱い補助の光（カメラの方から）
+            // カメラの方からの補助の光。全体を映すときはごく弱く、顔に寄ったときは強める（LightingRig.SetCloseUp）
             var fill = new GameObject("Fill").AddComponent<Light>();
             fill.transform.SetParent(rig.transform, false);
             fill.type = LightType.Directional;
             fill.intensity = 0.10f;
             fill.color = new Color(0.70f, 0.80f, 1f);
             fill.shadows = LightShadows.None;
-            fill.transform.rotation = Quaternion.Euler(5f, -20f, 0f);
+            fill.transform.rotation = Quaternion.Euler(15f, -12f, 0f);
+            rig.fillLight = fill;
 
             rig.daylightLights = new[] { day };
             rig.makeupLights = new[] { lamp, fill };

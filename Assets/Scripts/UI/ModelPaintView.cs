@@ -65,6 +65,11 @@ namespace Makeup
         Quaternion baseCameraRotation;   // 顔全体を映すときの向き
         float baseFieldOfView;           // 顔全体を映すときの画角
         PaintArea focusArea = PaintArea.Skin;
+        [Tooltip("顔に寄ったときに明るくする明かり（MakeupGameRoot が入れる）")]
+        public LightingRig lighting;
+        ScreenVignette vignette;
+        float closeUp;                   // 0 = 全体、1 = 顔に寄っている（なめらかに変わる）
+
         bool overview = true;            // 上半身の全体を映しているか（化粧品を押すと顔に寄る）
 
         /// <summary>今の顔のテクスチャ（審査の写真を撮るときに使う）</summary>
@@ -299,6 +304,12 @@ namespace Makeup
             float t = 1f - Mathf.Exp(-10f * Time.deltaTime); // 毎フレーム少しずつ近づける
             viewCamera.transform.rotation = Quaternion.Slerp(viewCamera.transform.rotation, targetRotation, t);
             viewCamera.fieldOfView = Mathf.Lerp(viewCamera.fieldOfView, targetFov, t);
+
+            // 顔に寄ったら明るく・画面のふちを薄く（化粧の色が見えるように）。全体のときは暗い部屋
+            closeUp = Mathf.Lerp(closeUp, overview ? 0f : 1f, t);
+            if (lighting != null) lighting.SetCloseUp(closeUp);
+            if (vignette == null) vignette = GetComponentInChildren<ScreenVignette>();
+            if (vignette != null) vignette.SetCloseUp(closeUp);
         }
 
         // ---------------- 顔のテクスチャへの反映 ----------------

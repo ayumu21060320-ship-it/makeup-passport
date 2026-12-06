@@ -59,6 +59,7 @@ namespace Makeup
         void Start()
         {
             if (lighting != null) lighting.SetMode(LightingRig.Mode.Makeup);
+            if (paintView != null) paintView.lighting = lighting;
             faceModel.Setup();
             RectInt crop = faceModel.CropTexels; // テクスチャの中で塗る範囲（仮の頭は全体、本物のモデルは頭の部分）
             int w = crop.width, h = crop.height;
@@ -248,8 +249,8 @@ namespace Makeup
                 result = Judge.EvaluateTexture(Document.Stack.GetCompositeImage(), Request.targetPixels, Document.Width, Document.Height, judgeRegions);
             }
 
-            // 審査の場面へ（合格ならゲートへ、不合格なら水をかけられて失敗）。審査場は明るい光
-            if (inspection != null && lighting != null) lighting.SetMode(LightingRig.Mode.Daylight);
+            // 審査の場面へ（合格ならゲートへ、不合格なら水をかけられて失敗）。審査場は暗く、ブースだけ蛍光灯で照らす
+            if (inspection != null && lighting != null) lighting.SetMode(LightingRig.Mode.Inspection);
             if (inspection != null) inspection.Play(result, faceModel, Document, paintView, passportPhotoTexture);
             else OnFinished(result);
         }
